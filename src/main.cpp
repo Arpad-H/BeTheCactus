@@ -1,10 +1,12 @@
 ﻿#include <GL/glew.h>
 #include <GLFW/glfw3.h>
+
 #include <iostream>
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
+#include "FreeImage.h"
 #define ASSET_DIRECTORY "../assets/"
 
 // Settings
@@ -25,25 +27,35 @@ float rectangleVertices[] =
      1.0f, -1.0f,  1.0f, 0.0f,
      1.0f,  1.0f,  1.0f, 1.0f
 };
-std::chrono::system_clock::time_point lastFrameTime = std::chrono::high_resolution_clock::now();
+unsigned int msaa_samples =4;
+
+auto lastFrameTime = std::chrono::high_resolution_clock::now();
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window);
 void configureImGuiStyle();
 
 int main() {
-
+    FreeImage_Initialise();
     // create window
-    glfwInit();
+    if (!glfwInit()) {
+        fprintf(stderr, "ERROR: could not start GLFW3\n");
+        return 1;
+    }
+
     GLFWwindow* window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
     if (window == NULL) {
         std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
         return -1;
     }
+    glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-
+#if WIN32
+    glewExperimental = GL_TRUE;
+    glewInit();
+#endif
 
     // Create Frame Buffer Object for the scene to render to
     GLuint sceneFBO;

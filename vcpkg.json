@@ -11,6 +11,7 @@
         "opengl3-binding"
       ]
     },
+    "glad",
     "assimp",
     "stb"
   ]

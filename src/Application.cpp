@@ -7,12 +7,24 @@
 #include <cassert>
 #include <math.h>
 
+#include "LinePlaneModel.h"
+#include "PhongShader.h"
+#define ASSET_DIRECTORY "../assets/"
 
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
 
 Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
     int width, height;
     glfwGetWindowSize(pWindow, &width, &height);
+
+    BaseModel* pModel;
+    pModel = new LinePlaneModel(10, 10, 10, 10);
+    pModel->shader(new PhongShader(), true);
+    Models.push_back( pModel );
+
+    pModel = new Model(ASSET_DIRECTORY "cactus.obj", false, Vector(5,5,5));
+    pModel->shader(new PhongShader(), true);
+    Models.push_back(pModel);
 }
 
 void Application::start() {
@@ -29,9 +41,10 @@ void Application::start() {
 
 void Application::update(float deltaTime) {
     time += deltaTime;
+    //Check Controll Inputs
 
     updateGameObjects(deltaTime);
-    currentView = Cam.getViewMatrix();
+    Cam.update();
 }
 
 void Application::updateGameObjects(float deltaTime) {

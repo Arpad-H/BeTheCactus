@@ -21,23 +21,6 @@ float Vector::dot(const Vector& v) const
     return v.X * X + v.Y * Y + v.Z * Z;
 }
 
-float Vector::at(int i) const
-{
-    switch (i)
-    {
-        case 0:
-		return X;
-		break;
-        case 1:
-        return Y;
-        break;
-        case 2:
-        return Z;
-        break;
-        default:
-        break;
-    }
-}
 //helper function to get the index of the non zero value of a vector
 //due to the nature if rightangled movement, in some cases we can assume that
 //the vector will only have one non zero value
@@ -150,11 +133,6 @@ bool Vector::operator==(const Vector& v) const
 bool Vector::operator!=(const Vector& v) const
 {
 	return !(this->operator==(v));
-}
-
-Vector& Vector::toUnitVector()
-{
-
 }
 
 Vector Vector::lerp(const Vector &other, float t)

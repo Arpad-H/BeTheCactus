@@ -12,6 +12,10 @@ set(FREEIMAGE_INCLUDE_DIR
         ${LIBRARY_DIR}/FreeImage-3.18.0/Dist/x64
         CACHE PATH "Path to FreeImage header directory"
 )
+set(FREEIMAGE_DLL
+        ${LIBRARY_DIR}/FreeImage-3.18.0/Dist/x64/FreeImage.dll
+        CACHE FILEPATH "Path to FreeImage DLL file"
+)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -48,7 +52,9 @@ add_executable(${PROJECT_NAME} ${SRC_FILES} ${HEADER_FILES}
         src/BaseShader.cpp
         src/BaseShader.h
         src/RGBImage.cpp
-        src/RGBImage.h)
+        src/RGBImage.h
+        src/LinePlaneModel.cpp
+        src/LinePlaneModel.h)
 
 
 # dependencies (vcpkg)
@@ -82,5 +88,11 @@ endif()
 if(UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME} PRIVATE GL X11 pthread dl)
 endif()
-
+add_custom_command(
+        TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy
+        "${FREEIMAGE_DLL}"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+        COMMENT "Copying FreeImage DLL to executable directory"
+)
 message(STATUS "Configured for ${CMAKE_SYSTEM_NAME}")
