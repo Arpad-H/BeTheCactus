@@ -1,7 +1,9 @@
-﻿#include <GLFW/glfw3.h>
-#include <GL/glew.h>
+﻿#include <GL/glew.h>
+#include <GLFW/glfw3.h>
 #include <iostream>
 #include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
 #include "Application.h"
 #define ASSET_DIRECTORY "../assets/"
 
@@ -101,14 +103,14 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
 }
 void configureImGuiStyle()
 {
-    ImGuiIO& io = ImGui::GetIO(); (void)io;
-    ImGui::StyleColorsDark();
-    io.Fonts->AddFontFromFileTTF(ASSET_DIRECTORY "pacmanfont.ttf", 40.0f);
-    ImGuiStyle& style = ImGui::GetStyle();
-    ImVec4* colors = style.Colors;
-    colors[ImGuiCol_WindowBg] = ImVec4(0.1f, 0.1f, 0.1f, 0.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.1f, 0.1f, 0.1f, 1.0f);
-    style.Colors[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.7f);
-    style.FrameBorderSize = 2.0f;
-    style.FramePadding = ImVec2(50.0f, 25.0f);
+    // ImGuiIO& io = ImGui::GetIO(); (void)io;
+    // ImGui::StyleColorsDark();
+    // io.Fonts->AddFontFromFileTTF(ASSET_DIRECTORY "pacmanfont.ttf", 40.0f);
+    // ImGuiStyle& style = ImGui::GetStyle();
+    // ImVec4* colors = style.Colors;
+    // colors[ImGuiCol_WindowBg] = ImVec4(0.1f, 0.1f, 0.1f, 0.00f);
+    // style.Colors[ImGuiCol_Button] = ImVec4(0.1f, 0.1f, 0.1f, 1.0f);
+    // style.Colors[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.7f);
+    // style.FrameBorderSize = 2.0f;
+    // style.FramePadding = ImVec2(50.0f, 25.0f);
 }

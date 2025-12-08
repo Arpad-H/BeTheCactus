@@ -25,7 +25,7 @@ public:
     virtual const Matrix& getViewMatrix() const  = 0;
     virtual const Matrix& getProjectionMatrix() const  = 0;
     virtual Vector position() const  = 0;
-    virtual ~Camera() {};
+    virtual ~BaseCamera() {};
 };
 
 class Camera : public BaseCamera

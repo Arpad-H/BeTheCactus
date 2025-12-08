@@ -432,7 +432,7 @@ float Matrix::determinat()
 }
 
 //Added lerping function
-Matrix& Matrix::lerp(const Matrix& start, const Matrix& end, float t)
+Matrix Matrix::lerp(const Matrix& start, const Matrix& end, float t)
 {
     Matrix result;
     for (int i = 0; i < 16; ++i) {

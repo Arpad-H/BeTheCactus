@@ -1,5 +1,6 @@
 #include "vector.h"
 #include <assert.h>
+#include <iostream>
 #include <math.h>
 
 #define EPSILON 1e-6

@@ -4,6 +4,9 @@
 
 
 #include "Model.h"
+
+#include <cfloat>
+
 #include "phongshader.h"
 #include <list>
 

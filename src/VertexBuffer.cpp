@@ -241,7 +241,7 @@ void VertexBuffer::end()
         }*/
 
     }
-    assert(  ((long)++Buffer-(long)ByteBuf)== BufferSize );
+    assert(  ((uintptr_t)++Buffer-(uintptr_t)ByteBuf)== BufferSize );
 
     glGenBuffers (1, &VBO);
     glBindBuffer (GL_ARRAY_BUFFER, VBO);
