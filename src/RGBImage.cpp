@@ -1,5 +1,5 @@
-#include "rgbimage.h"
-#include "color.h"
+#include "RGBImage.h"
+#include "Color.h"
 #include "assert.h"
 #include <algorithm>
 #include <cmath>

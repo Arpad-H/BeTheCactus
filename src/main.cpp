@@ -1,6 +1,7 @@
 ﻿#include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
+#include <chrono>
 #include <iostream>
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -42,20 +43,19 @@ int main() {
         return 1;
     }
 
+    glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
+
     GLFWwindow* window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
     if (window == NULL) {
         std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
         return -1;
     }
-    glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-#if WIN32
     glewExperimental = GL_TRUE;
     glewInit();
-#endif
 
     // Create Frame Buffer Object for the scene to render to
     GLuint sceneFBO;
@@ -77,24 +77,25 @@ int main() {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTexture, 0);
 
     Application App(window);
+    App.start();
 
 
     while (!glfwWindowShouldClose(window)) {
         // Input
         glfwPollEvents();
+        processInput(window);
 
         auto currentTime = std::chrono::high_resolution_clock::now();
         float deltaTime = std::chrono::duration<float>(currentTime - lastFrameTime).count();
         lastFrameTime = currentTime;
         App.update(deltaTime);
 
-        glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
-        glClearColor(0, 0, 0, 0.0f);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0); 
+        glClearColor(0, 0, 0, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
         App.draw();
 
-
-        glDrawArrays(GL_TRIANGLES, 0, 6);
         glfwSwapBuffers(window);
     }
     App.end();

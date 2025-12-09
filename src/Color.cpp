@@ -1,7 +1,7 @@
 //
 // Created by Arpad on 12/4/2025.
 //
-#include "color.h"
+#include "Color.h"
 #include <assert.h>
 
 Color::Color()

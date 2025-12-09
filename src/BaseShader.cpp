@@ -1,6 +1,7 @@
 //
 // Created by Arpad on 12/4/2025.
 //
+#include <GL/glew.h>
 
 #include "BaseShader.h"
 

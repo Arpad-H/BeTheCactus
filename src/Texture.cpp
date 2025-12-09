@@ -1,10 +1,10 @@
 //
 // Created by quint on 12/4/2025.
 //
-
+#include <GL/glew.h>
 #include "Texture.h"
-#include "rgbimage.h"
-#include "color.h"
+#include "RGBImage.h"
+#include "Color.h"
 #include <assert.h>
 #include <stdint.h>
 #include <exception>

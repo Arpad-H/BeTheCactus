@@ -7,17 +7,17 @@
 
 #ifdef WIN32
 #include <GL/glew.h>
-#include <glfw/glfw3.h>
+#include <GLFW/glfw3.h>
 #else
 #define GLFW_INCLUDE_GLCOREARB
 #define GLFW_INCLUDE_GLEXT
-#include <glfw/glfw3.h>
+#include <GLFW/glfw3.h>
 #endif
 #include <iostream>
 #include <vector>
 #include <stdio.h>
-#include "vector.h"
-#include "color.h"
+#include "Vector.h"
+#include "Color.h"
 #include "Matrix.h"
 
 class VertexBuffer

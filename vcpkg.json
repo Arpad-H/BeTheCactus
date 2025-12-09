@@ -13,6 +13,7 @@
     },
     "glad",
     "assimp",
-    "stb"
+    "stb",
+    "freeimage"
   ]
 }

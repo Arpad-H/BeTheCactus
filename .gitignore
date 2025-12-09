@@ -21,6 +21,7 @@ Makefile
 compile_commands.json
 
 # vcpkg build outputs (important!)
+vcpkg
 vcpkg/buildtrees/
 vcpkg/packages/
 vcpkg/downloads/

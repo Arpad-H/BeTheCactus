@@ -1,4 +1,4 @@
-
+#include <GL/glew.h>
 #include "LinePlaneModel.h"
 
 LinePlaneModel::LinePlaneModel( float DimX, float DimZ, int NumSegX, int NumSegZ )
