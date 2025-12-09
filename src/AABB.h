@@ -6,7 +6,7 @@
 #define ARAP_VISUALIZER_AABB_H
 
 #include <stdio.h>
-#include "vector.h"
+#include "Vector.h"
 
 class AABB
 {

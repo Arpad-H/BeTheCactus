@@ -5,7 +5,7 @@
 #ifndef ARAP_VISUALIZER_MATRIX_H
 #define ARAP_VISUALIZER_MATRIX_H
 
-#include "vector.h"
+#include "Vector.h"
 
 class Matrix
 {

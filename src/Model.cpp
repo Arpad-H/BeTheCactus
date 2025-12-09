@@ -1,13 +1,13 @@
 //
 // Created by quint on 12/4/2025.
 //
-
+#include <GL/glew.h>
 
 #include "Model.h"
 
 #include <cfloat>
 
-#include "phongshader.h"
+#include "PhongShader.h"
 #include <list>
 
 Model::Model() : pMeshes(NULL), MeshCount(0), pMaterials(NULL), MaterialCount(0)

@@ -6,9 +6,9 @@
 #define ARAP_VISUALIZER_BASEMODEL_H
 
 #include <stdio.h>
-#include "camera.h"
-#include "matrix.h"
-#include "baseshader.h"
+#include "Camera.h"
+#include "Matrix.h"
+#include "BaseShader.h"
 
 class BaseModel
 {

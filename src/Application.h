@@ -7,7 +7,7 @@
 
 #include <stdio.h>
 #include <list>
-#include "camera.h"
+#include "Camera.h"
 #include <chrono>
 #include <algorithm>
 #include <GLFW/glfw3.h>
