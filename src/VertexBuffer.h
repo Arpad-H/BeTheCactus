@@ -55,7 +55,7 @@ public:
     unsigned int vertexCount() { return VertexCount; }
 
     const std::vector<Vector>& vertices() { return Vertices; }
-    const std::vector<Vector>& normals() { return Vertices; }
+    const std::vector<Vector>& normals() { return Normals; }
     const std::vector<Color>& colors() { return Colors; }
     const std::vector<Vector>& texcoord0() { return Texcoord0; }
     const std::vector<Vector>& texcoord1() { return Texcoord1; }

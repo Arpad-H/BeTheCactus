@@ -10,6 +10,7 @@
 
 #include "LinePlaneModel.h"
 #include "PhongShader.h"
+#include "ARAPModel.h"
 #define ASSET_DIRECTORY "../assets/"
 
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
@@ -23,7 +24,7 @@ Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
     pModel->shader(new PhongShader(), true);
     Models.push_back( pModel );
 
-    pModel = new Model(ASSET_DIRECTORY "cactus.obj", false, Vector(5,5,5));
+    pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5,5,5));
     pModel->shader(new PhongShader(), true);
     Models.push_back(pModel);
 }
