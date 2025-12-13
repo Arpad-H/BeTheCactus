@@ -66,6 +66,13 @@ void Application::draw() {
     assert(Error == 0);
 }
 
+void Application::drawOutlines() {
+    for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+        (*it)->draw(Cam);
+    }
+
+}
+
 void Application::end() {
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;

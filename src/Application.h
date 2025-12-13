@@ -25,7 +25,7 @@ public:
     void update(float deltaTime);
 
     void draw();
-    void drawOutlines(int pass);
+    void drawOutlines();
     void end();
 
 protected:
