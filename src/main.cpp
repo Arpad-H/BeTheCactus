@@ -8,6 +8,7 @@
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
 #include "FreeImage.h"
+#include "UIManager.h"
 #define ASSET_DIRECTORY "../assets/"
 
 // Settings
@@ -29,7 +30,7 @@ float rectangleVertices[] =
     1.0f, 1.0f, 1.0f, 1.0f
 };
 unsigned int msaa_samples = 4;
-bool drawWireframe = true;
+bool drawWireframe = false;
 auto lastFrameTime = std::chrono::high_resolution_clock::now();
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
@@ -37,6 +38,7 @@ void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void processInput(GLFWwindow *window);
 
 void configureImGuiStyle();
+void renderUI();
 
 int main() {
     FreeImage_Initialise();
@@ -81,9 +83,19 @@ int main() {
 
     Application App(window);
     App.start();
+    UIManager uiManager= UIManager();
 
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    configureImGuiStyle();
+    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplOpenGL3_Init("#version 460");
 
     while (!glfwWindowShouldClose(window)) {
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
         // Input
         glfwPollEvents();
         processInput(window);
@@ -116,12 +128,22 @@ int main() {
             glDisable(GL_POLYGON_OFFSET_FILL); // Disable offset when done
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // Reset to default fill
             glLineWidth(1.0f); // Reset line width
+
         }
 
+
+
+
+        uiManager.showHUD(deltaTime);
+        ImGui::Render();
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         glfwSwapBuffers(window);
     }
     App.end();
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
     glfwTerminate();
     return 0;
 }
@@ -141,7 +163,6 @@ void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
 void configureImGuiStyle() {
     // ImGuiIO& io = ImGui::GetIO(); (void)io;
     // ImGui::StyleColorsDark();
-    // io.Fonts->AddFontFromFileTTF(ASSET_DIRECTORY "pacmanfont.ttf", 40.0f);
     // ImGuiStyle& style = ImGui::GetStyle();
     // ImVec4* colors = style.Colors;
     // colors[ImGuiCol_WindowBg] = ImVec4(0.1f, 0.1f, 0.1f, 0.00f);
@@ -149,4 +170,46 @@ void configureImGuiStyle() {
     // style.Colors[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.7f);
     // style.FrameBorderSize = 2.0f;
     // style.FramePadding = ImVec2(50.0f, 25.0f);
+}
+
+void MySaveFunction() {
+    // Implement your save functionality here
+}
+
+void renderUI() {
+    ImGui::Begin("Shading Model");
+
+    //
+    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texPlay,
+    //                         ImVec2(32, 32)))
+    // {
+    //     OnPlay();
+    // }
+    // if (ImGui::IsItemHovered())
+    //     ImGui::SetTooltip("Play");
+    //
+    // ImGui::SameLine();
+    //
+    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texPause,
+    //                         ImVec2(32, 32)))
+    // {
+    //     OnPause();
+    // }
+    // if (ImGui::IsItemHovered())
+    //     ImGui::SetTooltip("Pause");
+    //
+    // ImGui::SameLine();
+    //
+    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texStop,
+    //                         ImVec2(32, 32)))
+    // {
+    //     OnStop();
+    // }
+    // if (ImGui::IsItemHovered())
+    //     ImGui::SetTooltip("Stop");
+    //
+
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

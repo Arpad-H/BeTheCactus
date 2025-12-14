@@ -37,6 +37,8 @@ add_executable(${PROJECT_NAME}
     src/BaseShader.cpp
     src/RGBImage.cpp
     src/LinePlaneModel.cpp
+        src/UIManager.cpp
+        src/UIManager.h
 )
 
 # dependencies (vcpkg)

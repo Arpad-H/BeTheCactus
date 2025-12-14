@@ -1,0 +1,39 @@
+﻿//
+// Created by quint on 12/14/2025.
+//
+
+#ifndef ARAP_VISUALIZER_UIMANAGER_H
+#define ARAP_VISUALIZER_UIMANAGER_H
+#include <imgui.h>
+#define ASSET_DIRECTORY "../assets/"
+
+class UIManager {
+public:
+    UIManager();
+    ~UIManager();
+    void showMainMenu();
+    void showHUD(float dtime);
+    void showPauseMenu();
+    void update(float dtime);
+
+    void setWindowSize(int w, int h);
+
+protected:
+    int width;
+    int height;
+
+    ImTextureID wireframeIconID;
+    ImTextureID shadedIconID;
+    ImTextureID flatShadedIconID;
+    ImTextureID WireframeShadedIconID;
+
+
+    void scaleImage(float maxWidth, float maxHeight, int& scaledWidth, int& scaledHeight);
+    float time=0;
+    int ticks=0;
+    float avgFPS;
+
+};
+
+
+#endif //ARAP_VISUALIZER_UIMANAGER_H
