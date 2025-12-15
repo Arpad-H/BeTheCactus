@@ -13,6 +13,8 @@
 #include <GLFW/glfw3.h>
 #include "BaseModel.h"
 #include "GameObject.h"
+#include "Ray.h"
+#include <functional>
 
 
 class Application

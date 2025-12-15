@@ -3,6 +3,8 @@
 
 #include "Model.h"
 #include <vector>
+#include "Ray.h"
+
 
 class ARAPModel : public Model {
 public:
@@ -15,6 +17,7 @@ public:
     void deselectVertex(int index);
     void clearSelection();
     bool isSelected(int index) const;
+    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
     const std::vector<int>& getSelectedIndices() const;
 
 private:

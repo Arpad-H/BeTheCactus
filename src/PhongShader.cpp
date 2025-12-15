@@ -60,7 +60,7 @@ const char* FragmentShaderCode =
 PhongShader::PhongShader(bool LoadStaticShaderCode) :
     DiffuseColor(0.8f, 0.8f, 0.8f),
     SpecularColor(0.5f, 0.5f, 0.5f),
-    AmbientColor(0.2f, 0.2f, 0.2f),
+    AmbientColor(0.5f, 0.5f, 0.5f),
     SpecularExp(20.0f),
     LightPos(20.0f, 20.0f, 20.0f),
     LightColor(1, 1, 1),
@@ -125,7 +125,11 @@ void PhongShader::diffuseColor(const Color& c)
 }
 void PhongShader::ambientColor(const Color& c)
 {
-    AmbientColor = c;
+    if(c.B<0.1){
+        AmbientColor.B = c.B+0.2;
+    }
+    AmbientColor.R = c.R;
+    AmbientColor.G = c.G;
     UpdateState |= AMB_COLOR_CHANGED;
 }
 void PhongShader::specularColor(const Color& c)

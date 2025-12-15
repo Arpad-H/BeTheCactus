@@ -27,6 +27,19 @@ Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
     pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5,5,5));
     pModel->shader(new PhongShader(), true);
     Models.push_back(pModel);
+    Cam.clickModel = [&](const Ray& r) {
+        if (!Models.empty()) {
+            auto it = Models.begin();
+            std::advance(it, 1); 
+            BaseModel* model = *it;
+            int idx;
+            Vector pos;
+            if (model->pickVertex(r, 0.2f, idx, pos)) {
+                //std::cout << "Picked vertex on general model" << std::endl;
+                //make party or something similar
+            }
+        }   
+    };
 }
 
 void Application::start() {

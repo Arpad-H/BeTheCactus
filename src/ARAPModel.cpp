@@ -105,3 +105,35 @@ void ARAPModel::updateMesh()
 
     vb.end();
 }
+
+bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const {
+    if (MeshCount == 0) return false;
+
+    float bestDist = maxDistance;
+    int bestIdx = -1;
+    Vector bestPos;
+
+    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
+        Vector diff = m_CurrentVertices[i] - ray.origin;
+        float t = diff.dot(ray.direction);
+        Vector closest = ray.origin + ray.direction * t;
+        float dist = (m_CurrentVertices[i] - closest).length();
+
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = static_cast<int>(i);
+            bestPos = m_CurrentVertices[i];
+        }
+    }
+
+    if (bestIdx != -1) {
+        outVertexIndex = bestIdx;
+        outWorldPos = bestPos;
+        std::cout << "Picked closest vertex " << bestIdx << " at ("
+                  << bestPos.X << ", " << bestPos.Y << ", " << bestPos.Z
+                  << ") distance: " << bestDist << std::endl;
+        return true;
+    }
+
+    return false;
+}

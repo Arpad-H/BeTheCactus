@@ -21,6 +21,11 @@ public:
     void transform( const Matrix& m) { Transform = m; }
     virtual void shader( BaseShader* shader, bool deleteOnDestruction=false );
     virtual BaseShader* shader() const { return pShader; }
+    virtual bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const
+    {
+        std::cout << "pickVertex called on BaseModel object" << std::endl;
+        return false; 
+    }
 protected:
     Matrix Transform;
     BaseShader* pShader;

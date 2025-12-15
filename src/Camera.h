@@ -17,6 +17,9 @@
 #endif
 #include "Vector.h"
 #include "Matrix.h"
+#include "Ray.h"
+#include <functional>
+
 
 class BaseCamera
 {
@@ -31,6 +34,22 @@ public:
 class Camera : public BaseCamera
 {
 public:
+    
+    std::function<void(const Ray&)> clickModel;
+    Ray screenPosToRay(double mx, double my) const {
+    float x = (2.0f * mx) / WindowWidth - 1.0f;
+    float y = 1.0f - (2.0f * my) / WindowHeight;
+
+    Matrix invVP = (m_ProjMatrix * m_ViewMatrix).invert();
+
+    Vector nearPoint = invVP * Vector(x, y, -1.0f); 
+    Vector farPoint  = invVP * Vector(x, y,  1.0f); 
+
+    Vector dir = farPoint - nearPoint;
+    dir.normalize();
+    return { nearPoint, dir };
+    }
+
     Camera(GLFWwindow* pWin);
     virtual ~Camera() {};
 

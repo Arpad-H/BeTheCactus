@@ -3,7 +3,7 @@
 #define _USE_MATH_DEFINES
 #include <math.h>
 
-Camera::Camera(GLFWwindow* pWin) : m_Position(0.0f,5.0f,5.0f), m_Target(0.0f,0.0f,0.0f), m_Up(0.0f,1.0f,0.0f), m_LastMouseX(-1), m_LastMouseY(-1), m_Panning(0,0,0), m_Zoom(0,0,0), m_Rotation(0,0,0), WindowWidth(640), WindowHeight(480), pWindow(pWin)
+Camera::Camera(GLFWwindow* pWin) : m_Position(0.0f,5.0f,10.0f), m_Target(0.0f,5.0f,0.0f), m_Up(0.0f,1.0f,0.0f), m_LastMouseX(-1), m_LastMouseY(-1), m_Panning(0,0,0), m_Zoom(0,0,0), m_Rotation(0,0,0), WindowWidth(640), WindowHeight(480), pWindow(pWin)
 {
     if(pWindow)
         glfwGetWindowSize(pWindow, &WindowWidth, &WindowHeight);
@@ -46,6 +46,8 @@ void Camera::setUp( const Vector& Up)
 void Camera::mouseInput( int x, int y, int Button, int State)
 {
 
+    static bool leftPressed = false;
+
     if(State == GLFW_PRESS)
     {
         if(m_LastMouseX==-1) m_LastMouseX = x;
@@ -53,16 +55,30 @@ void Camera::mouseInput( int x, int y, int Button, int State)
         
         if( Button == GLFW_MOUSE_BUTTON_LEFT )
         {
-            rotate((float)x, (float)y );
+            //rotate((float)x, (float)y );
+            if (!leftPressed && clickModel)
+            {
+                leftPressed = true;
+                Ray r = screenPosToRay((double)x, (double)y);
+                clickModel(r);
+            }
         }
         else if( Button == GLFW_MOUSE_BUTTON_RIGHT)
         {
-            pan( (float)(m_LastMouseX-x)*0.01f, (float)(m_LastMouseY-y)*0.01f );
+            //pan( (float)(m_LastMouseX-x)*0.01f, (float)(m_LastMouseY-y)*0.01f );
+            rotate((float)x, (float)y );
         }
         else if( Button == GLFW_MOUSE_BUTTON_MIDDLE)
         {
             zoom( (float)(m_LastMouseY-y)*0.01f );
             
+        }
+    }
+    else if (State == GLFW_RELEASE)
+    {
+        if (Button == GLFW_MOUSE_BUTTON_LEFT)
+        {
+            leftPressed = false;
         }
     }
     else
