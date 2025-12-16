@@ -135,6 +135,11 @@ bool Vector::operator!=(const Vector& v) const
 	return !(this->operator==(v));
 }
 
+Eigen::Vector3f Vector::toEigenVector() const
+{
+    return {X, Y, Z};
+}
+
 Vector Vector::lerp(const Vector &other, float t)
 {
     return Vector(

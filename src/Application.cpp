@@ -24,7 +24,7 @@ Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
     pModel->shader(new PhongShader(), true);
     Models.push_back( pModel );
 
-    pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5,5,5));
+    pModel = new ARAPModel(ASSET_DIRECTORY "bunny.obj", false, Vector(1,1,1));
     pModel->shader(new PhongShader(), true);
     Models.push_back(pModel);
     Cam.clickModel = [&](const Ray& r) {
@@ -37,6 +37,9 @@ Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
             if (model->pickVertex(r, 0.2f, idx, pos)) {
                 //std::cout << "Picked vertex on general model" << std::endl;
                 //make party or something similar
+            } else
+            {
+                std::cout << "Ray missed on click" << std::endl;
             }
         }   
     };
@@ -63,6 +66,10 @@ void Application::update(float deltaTime) {
 }
 
 void Application::updateGameObjects(float deltaTime) {
+    for (auto& model : Models)
+    {
+        model->update(deltaTime);
+    }
 
 }
 

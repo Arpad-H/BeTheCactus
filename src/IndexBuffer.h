@@ -34,6 +34,8 @@ public:
     GLenum indexFormat() { return IndexFormat; }
     unsigned int indexCount() { return IndexCount; }
 
+    const std::vector<unsigned int>& getIndices() const { return Indices; }
+
 private:
 
     std::vector<unsigned int> Indices;

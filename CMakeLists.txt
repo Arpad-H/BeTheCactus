@@ -47,6 +47,7 @@ find_package(imgui CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(freeimage CONFIG REQUIRED)
+find_package(Eigen3 CONFIG REQUIRED)
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
@@ -54,7 +55,8 @@ target_link_libraries(${PROJECT_NAME}
     imgui::imgui
     assimp::assimp
     GLEW::GLEW
-    freeimage::FreeImage          # if this fails, try FreeImage::FreeImage
+    freeimage::FreeImage
+    Eigen3::Eigen
 )
 
 # include dirs for your headers + vcpkg-installed headers (e.g. stb)

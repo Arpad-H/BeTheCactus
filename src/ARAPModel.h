@@ -4,7 +4,8 @@
 #include "Model.h"
 #include <vector>
 #include "Ray.h"
-
+#include <Eigen/Dense>
+#include <Eigen/SparseCholesky>
 
 class ARAPModel : public Model {
 public:
@@ -17,19 +18,40 @@ public:
     void deselectVertex(int index);
     void clearSelection();
     bool isSelected(int index) const;
-    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
+    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     const std::vector<int>& getSelectedIndices() const;
 
 private:
     void initializeARAP();
-    void computeEnergy();
+    void updateGlobalMatrix();
     void computeLocalStep();
     void computeGlobalStep();
     void updateMesh();
 
+    float computeCotan(const Vector& u, const Vector& v) const;
+    std::vector<Eigen::Triplet<float>> computeARAPWeights() const;
+
     std::vector<Vector> m_CurrentVertices;
     std::vector<Vector> m_OriginalVertices;
     std::vector<int> m_SelectedIndices;
+    int m_HandleIndex;
+    std::vector<int> m_AnchorIndices;
+
+    Eigen::Vector3f m_HandleOffset;
+
+    // Laplace-Beltrami operator
+    Eigen::SparseMatrix<float, Eigen::RowMajor> weights_Full;
+    // operator with the constrained vertices removed
+    Eigen::SparseMatrix<float, Eigen::RowMajor> L;
+    // Cholesky solver for L
+    Eigen::SimplicialLDLT<Eigen::SparseMatrix<float, Eigen::RowMajor>> solver;
+
+    std::vector<Eigen::Matrix3f> m_CellRotations;
+
+    // for mapping the global indices to the reduced indices
+    std::vector<int> globalToReduced;
+    // and back
+    std::vector<int> reducedToGlobal;
 };
 
 #endif
