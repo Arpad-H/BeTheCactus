@@ -22,7 +22,7 @@ void BaseModel::shader( BaseShader* shader, bool deleteOnDestruction )
     DeleteShader = deleteOnDestruction;
 }
 
-void BaseModel::draw(const BaseCamera& Cam)
+void BaseModel::draw(const BaseCamera& Cam,GLenum mode)
 {
     if(!pShader) {
         std::cout << "BaseModel::draw() no shader found" << std::endl;

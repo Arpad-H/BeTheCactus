@@ -1,7 +1,7 @@
 //
 // Created by Arpad on 12/4/2025.
 //
-
+#pragma once
 #ifndef ARAP_VISUALIZER_APPLICATION_H
 #define ARAP_VISUALIZER_APPLICATION_H
 
@@ -16,9 +16,14 @@
 #include "Ray.h"
 #include <functional>
 
-
-class Application
-{
+#include "UIManager.h"
+class UIManager;
+enum ShadingModel {
+    FLAT,
+    SHADED,
+    NONE,
+};
+class Application {
 public:
     typedef std::list<BaseModel*> ModelList;
     typedef std::list<GameObject*> GameObjectList;
@@ -27,11 +32,15 @@ public:
     void update(float deltaTime);
 
     void draw();
-    void drawOutlines();
     void end();
 
+    // void setShadingModel(ShadingModel model, bool showWireframe, bool showVertices);
+    void setShadingModel(ShadingModel model);
+    void showWireframe(bool show) { drawWireframe = show; }
+    void showVertices(bool show) { drawVertices = show; }
+    void toggleWireframe();
+    void toggleVertices();
 protected:
-    void updateGameObjects(float deltaTime);
 
     Camera Cam;
     ModelList Models;
@@ -40,11 +49,17 @@ protected:
     GLFWwindow* pWindow;
 
     float time;
+    float deltaTime;
     std::chrono::high_resolution_clock::time_point lastFrameTime;
 
     Matrix currentView;
-
+    UIManager* uiManager;
+    //drawing
+    bool drawWireframe = false;
+    bool drawVertices = false;
+    ShadingModel shadingModel = NONE;
 };
+
 
 
 #endif //ARAP_VISUALIZER_APPLICATION_H

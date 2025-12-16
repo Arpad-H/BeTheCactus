@@ -30,7 +30,7 @@ float rectangleVertices[] =
     1.0f, 1.0f, 1.0f, 1.0f
 };
 unsigned int msaa_samples = 4;
-bool drawWireframe = false;
+
 auto lastFrameTime = std::chrono::high_resolution_clock::now();
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
@@ -39,6 +39,7 @@ void processInput(GLFWwindow *window);
 
 void configureImGuiStyle();
 void renderUI();
+
 
 int main() {
     FreeImage_Initialise();
@@ -83,7 +84,7 @@ int main() {
 
     Application App(window);
     App.start();
-    UIManager uiManager= UIManager();
+
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -113,28 +114,12 @@ int main() {
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         App.draw();
 
-        if (drawWireframe) {
-            // 2. Render the wireframe on top (GL_LINE)
-            glEnable(GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(1.0f, 1.0f); // Tweak these values if Z-fighting occurs
-            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-            glLineWidth(1.5f);
-
-            //color of wireframe
-            // glUniform3f(wireframeColorLoc, 1.0f, 1.0f, 1.0f);
-            App.draw(); // TODO change to falt color shader
-
-
-            glDisable(GL_POLYGON_OFFSET_FILL); // Disable offset when done
-            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // Reset to default fill
-            glLineWidth(1.0f); // Reset line width
-
-        }
 
 
 
 
-        uiManager.showHUD(deltaTime);
+
+
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -178,36 +163,6 @@ void MySaveFunction() {
 
 void renderUI() {
     ImGui::Begin("Shading Model");
-
-    //
-    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texPlay,
-    //                         ImVec2(32, 32)))
-    // {
-    //     OnPlay();
-    // }
-    // if (ImGui::IsItemHovered())
-    //     ImGui::SetTooltip("Play");
-    //
-    // ImGui::SameLine();
-    //
-    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texPause,
-    //                         ImVec2(32, 32)))
-    // {
-    //     OnPause();
-    // }
-    // if (ImGui::IsItemHovered())
-    //     ImGui::SetTooltip("Pause");
-    //
-    // ImGui::SameLine();
-    //
-    // if (ImGui::ImageButton((ImTextureID)(intptr_t)texStop,
-    //                         ImVec2(32, 32)))
-    // {
-    //     OnStop();
-    // }
-    // if (ImGui::IsItemHovered())
-    //     ImGui::SetTooltip("Stop");
-    //
 
     ImGui::End();
     ImGui::Render();

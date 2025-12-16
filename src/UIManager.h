@@ -1,20 +1,32 @@
 ﻿//
 // Created by quint on 12/14/2025.
 //
-
+#pragma once
 #ifndef ARAP_VISUALIZER_UIMANAGER_H
 #define ARAP_VISUALIZER_UIMANAGER_H
 #include <imgui.h>
-#define ASSET_DIRECTORY "../assets/"
 
+#include "Application.h"
+#define ASSET_DIRECTORY "../assets/"
+class Application;
 class UIManager {
+
+private :
+    Application *application;
 public:
     UIManager();
+
     ~UIManager();
+
     void showMainMenu();
+
     void showHUD(float dtime);
+
     void showPauseMenu();
+
     void update(float dtime);
+
+    void setAppListener(Application *app) { application = app; }
 
     void setWindowSize(int w, int h);
 
@@ -28,11 +40,11 @@ protected:
     ImTextureID WireframeShadedIconID;
 
 
-    void scaleImage(float maxWidth, float maxHeight, int& scaledWidth, int& scaledHeight);
-    float time=0;
-    int ticks=0;
-    float avgFPS;
+    void scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight);
 
+    float time = 0;
+    int ticks = 0;
+    float avgFPS;
 };
 
 

@@ -15,7 +15,7 @@ class BaseModel
 public:
     BaseModel();
     virtual ~BaseModel();
-    virtual void draw(const BaseCamera& Cam);
+    virtual void draw(const BaseCamera& Cam,GLenum mode = GL_TRIANGLES);
     virtual void update(float dt) {}
     const Matrix& transform() const { return Transform; }
     void transform( const Matrix& m) { Transform = m; }

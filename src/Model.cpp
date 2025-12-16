@@ -277,7 +277,7 @@ void Model::applyMaterial(unsigned int index)
     pPhong->diffuseTexture(pMat->DiffTex);
 }
 
-void Model::draw(const BaseCamera& Cam)
+void Model::draw(const BaseCamera& Cam,GLenum mode)
 {
     if (!pShader) {
        // std::cout << "BaseModel::draw() no shader found" << std::endl;
@@ -307,7 +307,14 @@ void Model::draw(const BaseCamera& Cam)
             mesh.IB.activate();
             applyMaterial(mesh.MaterialIdx);
             pShader->activate(Cam);
-            glDrawElements(GL_TRIANGLES, mesh.IB.indexCount(), mesh.IB.indexFormat(), 0);
+
+            if (mode == GL_POINTS) {
+                // Use the VB count for points
+                glDrawArrays(GL_POINTS, 0, mesh.VB.vertexCount());
+            } else {
+                // Use the IB count for triangles or lines
+                glDrawElements(mode, mesh.IB.indexCount(), mesh.IB.indexFormat(), 0);
+            }
             mesh.IB.deactivate();
             mesh.VB.deactivate();
         }

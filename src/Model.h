@@ -25,7 +25,7 @@ public:
     virtual ~Model();
 
     bool load(const char* ModelFile, bool FitSize, Vector initScale);
-    virtual void draw(const BaseCamera& Cam);
+    virtual void draw(const BaseCamera& Cam,GLenum mode = GL_TRIANGLES);
     const AABB& boundingBox() const { return BoundingBox; }
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
     //const Texture* getDiffuseTex();
