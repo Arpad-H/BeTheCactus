@@ -5,12 +5,6 @@
 ARAPModel::ARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
     : Model(ModelFile, FitSize, initScale), m_HandleIndex(-1), m_HandleOffset(0.1, 0.1, 0.1) // temp translation
 {
-    // for (int i = 0; i < 20; ++i)
-    // {
-    //     m_AnchorIndices.push_back(i);
-    //     m_SelectedIndices.push_back(i);
-    // }
-    // m_HandleIndex = 2000;
     initializeARAP();
 }
 
@@ -37,7 +31,6 @@ void ARAPModel::initializeARAP()
     std::cout << "weights_Full nnz=" << weights_Full.nonZeros() << std::endl;
     std::cout << "avg nnz/row = " << (float)weights_Full.nonZeros() / vertices.size() << " (should be ~6 as this is the #constraints per vertex)" << std::endl;
 
-    // updateGlobalMatrix();
     std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
 }
 
@@ -232,8 +225,6 @@ void ARAPModel::computeGlobalStep()
     for (size_t i = 0; i < b_x.size(); ++i)
     {
         size_t globalIndex = reducedToGlobal[i];
-        // save current position
-        // m_OriginalVertices[globalIndex] = m_CurrentVertices[globalIndex];
         // update all free vertices
         m_CurrentVertices[globalIndex].X = p_prime_x[i];
         m_CurrentVertices[globalIndex].Y = p_prime_y[i];
@@ -297,24 +288,6 @@ std::vector<Eigen::Triplet<float>> ARAPModel::computeARAPWeights() const
     const auto& vertices = m_CurrentVertices;
     const auto& indices = pMeshes[0].IB.getIndices();
     std::vector<Eigen::Triplet<float>> coefficients;
-
-    std::cout << "IB indices size = " << indices.size() << "\n";
-    std::cout << "Assuming triangles = " << indices.size() / 3 << "\n";
-
-    size_t deg = 0;
-    for (size_t k = 0; k + 2 < indices.size(); k += 3) {
-        unsigned i1 = indices[k], i2 = indices[k+1], i3 = indices[k+2];
-        if (i1 == i2 || i2 == i3 || i3 == i1) { deg++; continue; }
-
-        const Vector& v1 = vertices[i1];
-        const Vector& v2 = vertices[i2];
-        const Vector& v3 = vertices[i3];
-
-        float area2 = (v2 - v1).cross(v3 - v1).length();
-        if (area2 < 1e-10f) deg++;
-    }
-    std::cout << "Degenerate triangles (repeat or near-zero area): " << deg << "\n";
-
 
     for (size_t i = 0; i < indices.size(); i += 3)
     {
