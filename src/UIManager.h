@@ -34,10 +34,11 @@ protected:
     int width;
     int height;
 
-    ImTextureID wireframeIconID;
+    ImTextureID showVertexIconID;
     ImTextureID shadedIconID;
+    ImTextureID noShadingIconID;
     ImTextureID flatShadedIconID;
-    ImTextureID WireframeShadedIconID;
+    ImTextureID showWireframeIconID;
 
 
     void scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight);

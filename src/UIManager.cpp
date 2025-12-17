@@ -10,14 +10,16 @@
 
 
 UIManager::UIManager()  {
-    const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-3.png");
+    const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "shadedView.png");
     shadedIconID = (intptr_t) shadedViewButtonTex->getTextureID();
-    const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle.png");
-    wireframeIconID = (intptr_t) wireframeViewButtonTex->getTextureID();
-    const Texture *flatShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-1.png");
+    const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showWireframe.png");
+    showWireframeIconID = (intptr_t) wireframeViewButtonTex->getTextureID();
+    const Texture *flatShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "flatShaded.png");
     flatShadedIconID = (intptr_t) flatShadedButtonTex->getTextureID();
-    const Texture *WireframeShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-2.png");
-    WireframeShadedIconID = (intptr_t) WireframeShadedButtonTex->getTextureID();
+    const Texture *showVertsButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showVertex.png");
+    showVertexIconID = (intptr_t) showVertsButtonTex->getTextureID();
+    const Texture *noShadingButtonTex = Texture::LoadShared(ASSET_DIRECTORY "closedEye.png");
+    noShadingIconID = (intptr_t) noShadingButtonTex->getTextureID();
 }
 
 UIManager::~UIManager() {
@@ -48,42 +50,49 @@ void UIManager::showHUD(float dtime) {
 
     ImGui::Begin("Shading Model");
 
+    if (ImGui::ImageButton("noShading", noShadingIconID, {32, 32})) {
+        application->setShadingModel(NONE);
+        //  application->showWireframe(false);
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("No Shading (hidden)");
+
+    ImGui::SameLine();
 
     if (ImGui::ImageButton("shaded", shadedIconID, {32, 32})) {
         application->setShadingModel(SHADED);
-        application->showWireframe(false);
+      //  application->showWireframe(false);
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("shaded");
 
     ImGui::SameLine();
 
-    if (ImGui::ImageButton("wireframe", wireframeIconID, {32, 32})) {
-        application->setShadingModel(NONE);
-        application->showWireframe(true);
+    if (ImGui::ImageButton("showWireframe", showWireframeIconID, {32, 32})) {
+        //application->setShadingModel(NONE);
+        application->toggleWireframe();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("wireframe");
+        ImGui::SetTooltip("Toggle Wireframe");
 
     ImGui::SameLine();
 
     if (ImGui::ImageButton("flatShaded", flatShadedIconID, {32, 32})) {
         application->setShadingModel(FLAT);
-        application->showWireframe(false);
+       // application->showWireframe(false);
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("flatShaded");
 
     ImGui::SameLine();
 
-    if (ImGui::ImageButton("WireframeShaded", WireframeShadedIconID, {32, 32})) {
+    if (ImGui::ImageButton("showVertex", showVertexIconID, {32, 32})) {
         //application->showWireframe(true);
         //application->setShadingModel(SHADED);
         application->setShadingModel(NONE);
-        application->showWireframe(false);
-        application->showVertices(true);
+       // application->showWireframe(false);
+        application->toggleVertices();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("WireframeShaded");
+        ImGui::SetTooltip("Toggle Vertexes");
 
 
     ImGui::End();
