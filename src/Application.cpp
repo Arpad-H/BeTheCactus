@@ -9,26 +9,32 @@
 #include <math.h>
 
 #include "LinePlaneModel.h"
-#include "PhongShader.h"
+#include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
 #include "UIManager.h"
+#include "Shaders/ConstantShader.h"
 #define ASSET_DIRECTORY "../assets/"
 
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
 
-Application::Application(GLFWwindow *pWin) : pWindow(pWin),  Cam(pWin) {
+Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
+    pConstShader = new ConstantShader();
+    pConstShader->color(Color(1, 1, 1));
+    pPhongShader = new PhongShader();
+    pPointShader = new PointShader();
 
     int width, height;
     glfwGetWindowSize(pWindow, &width, &height);
 
     BaseModel *pModel;
     pModel = new LinePlaneModel(10, 10, 10, 10);
-    pModel->shader(new PhongShader(), true);
+    pModel->shader(pConstShader);
     Models.push_back(pModel);
 
     pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
-    pModel->shader(new PhongShader(), true);
+    pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
+
     Cam.clickModel = [&](const Ray &r) {
         if (!Models.empty()) {
             auto it = Models.begin();
@@ -52,8 +58,9 @@ void Application::start() {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_STENCIL_TEST);
+    glEnable(GL_PROGRAM_POINT_SIZE);
     time = 0;
-    uiManager =  new UIManager();
+    uiManager = new UIManager();
     uiManager->setAppListener(this);
 }
 
@@ -68,7 +75,6 @@ void Application::update(float deltaTime) {
 void Application::draw() {
     // 1. clear screen
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
 
 
     //First Pass for shaded model
@@ -96,10 +102,9 @@ void Application::draw() {
         glLineWidth(1.0f); // Reset line width
     }
     if (drawVertices) {
-
         for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+            (*it)->shader(pPointShader);
             (*it)->draw(Cam, GL_POINTS);
-
         }
     }
     uiManager->showHUD(deltaTime);
@@ -116,8 +121,22 @@ void Application::end() {
 
 void Application::setShadingModel(ShadingModel model) {
     shadingModel = model;
-    // drawWireframe = showWireframe;
-    // drawVertices = showVertices;
+    switch (model) {
+        case FLAT:
+            for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+                (*it)->shader(pConstShader);
+            }
+
+            break;
+        case SHADED:
+            for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+                (*it)->shader(pPhongShader);
+            }
+            break;
+        case NONE:
+            // Do nothing, no model rendering but possibly wireframe or vertices
+            break;
+    }
 }
 
 void Application::toggleWireframe() {

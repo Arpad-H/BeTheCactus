@@ -33,12 +33,16 @@ add_executable(${PROJECT_NAME}
     src/IndexBuffer.cpp
     src/VertexBuffer.cpp
     src/Color.cpp
-    src/PhongShader.cpp
-    src/BaseShader.cpp
+        src/Shaders/PhongShader.cpp
+        src/Shaders/BaseShader.cpp
     src/RGBImage.cpp
     src/LinePlaneModel.cpp
         src/UIManager.cpp
         src/UIManager.h
+        src/Shaders/ConstantShader.cpp
+        src/Shaders/ConstantShader.h
+        src/Shaders/pointShader.cpp
+        src/Shaders/PointShader.h
 )
 
 # dependencies (vcpkg)

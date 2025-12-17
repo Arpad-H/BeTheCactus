@@ -7,7 +7,7 @@
 
 #include <cfloat>
 
-#include "PhongShader.h"
+#include "Shaders/PhongShader.h"
 #include <list>
 
 Model::Model() : pMeshes(NULL), MeshCount(0), pMaterials(NULL), MaterialCount(0)

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include "Camera.h"
 #include "Matrix.h"
-#include "BaseShader.h"
+#include "Shaders/BaseShader.h"
 
 class BaseModel
 {

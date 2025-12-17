@@ -17,6 +17,9 @@
 #include <functional>
 
 #include "UIManager.h"
+#include "Shaders/ConstantShader.h"
+#include "Shaders/PhongShader.h"
+#include "Shaders/PointShader.h"
 class UIManager;
 enum ShadingModel {
     FLAT,
@@ -45,7 +48,10 @@ protected:
     Camera Cam;
     ModelList Models;
 
-    //GameObjectList GameObjects;
+    ConstantShader* pConstShader;
+    PhongShader* pPhongShader;
+    PointShader* pPointShader;
+
     GLFWwindow* pWindow;
 
     float time;
@@ -57,7 +63,7 @@ protected:
     //drawing
     bool drawWireframe = false;
     bool drawVertices = false;
-    ShadingModel shadingModel = NONE;
+    ShadingModel shadingModel = SHADED;
 };
 
 
