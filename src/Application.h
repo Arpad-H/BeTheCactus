@@ -64,6 +64,10 @@ protected:
     bool drawWireframe = false;
     bool drawVertices = false;
     ShadingModel shadingModel = SHADED;
+
+    int   m_SelectedVertexIndex = -1;
+    bool  m_HasSelectedVertex   = false;
+    Vector m_SelectedVertexPos; 
 };
 
 

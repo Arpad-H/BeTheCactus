@@ -19,13 +19,15 @@ public:
     bool isSelected(int index) const;
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
     const std::vector<int>& getSelectedIndices() const;
+    void moveVertexTo(int index, const Vector& newPos);
+    const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
+    void updateMesh();
 
 private:
     void initializeARAP();
     void computeEnergy();
     void computeLocalStep();
     void computeGlobalStep();
-    void updateMesh();
 
     std::vector<Vector> m_CurrentVertices;
     std::vector<Vector> m_OriginalVertices;

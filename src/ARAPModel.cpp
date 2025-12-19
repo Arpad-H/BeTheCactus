@@ -137,3 +137,13 @@ bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexInde
 
     return false;
 }
+
+void ARAPModel::moveVertexTo(int index, const Vector& newPos)
+{
+    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
+        return;
+
+    m_CurrentVertices[index] = newPos;
+
+    updateMesh();
+}

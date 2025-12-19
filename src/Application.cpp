@@ -17,7 +17,30 @@
 
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
 
-Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
+static bool intersectRayPlane(
+    const Ray& ray,
+    const Vector& planePoint,
+    const Vector& planeNormal,
+    Vector& outPos)
+{
+    float denom = planeNormal.dot(ray.direction);
+    if (fabs(denom) < 1e-6f)
+        return false; 
+
+    float t = planeNormal.dot(planePoint - ray.origin) / denom;
+    if (t < 0.0f)
+        return false; 
+
+    outPos = ray.origin + ray.direction * t;
+    return true;
+}
+
+
+Application::Application(GLFWwindow *pWin) 
+    : pWindow(pWin),
+      Cam(pWin),
+      m_SelectedVertexIndex(-1),
+      m_HasSelectedVertex(false) {
     pConstShader = new ConstantShader();
     pConstShader->color(Color(1, 1, 1));
     pPhongShader = new PhongShader();
@@ -35,19 +58,48 @@ Application::Application(GLFWwindow *pWin) : pWindow(pWin), Cam(pWin) {
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
 
-    Cam.clickModel = [&](const Ray &r) {
-        if (!Models.empty()) {
-            auto it = Models.begin();
-            std::advance(it, 1);
-            BaseModel *model = *it;
+    Cam.clickModel = [this](const Ray &r) {
+        if (Models.size() < 2) return;
+
+        auto it = Models.begin();
+        std::advance(it, 1); 
+        BaseModel* baseModel = *it;
+        ARAPModel* model = dynamic_cast<ARAPModel*>(baseModel);
+        if (!model) return;
+
+        if (!m_HasSelectedVertex) {
             int idx;
             Vector pos;
             if (model->pickVertex(r, 0.2f, idx, pos)) {
-                //std::cout << "Picked vertex on general model" << std::endl;
-                //make party or something similar
+                model->clearSelection();
+                model->selectVertex(idx);
+
+                m_SelectedVertexIndex = idx;
+                m_SelectedVertexPos   = pos;
+                m_HasSelectedVertex   = true;
+
+                model->updateMesh();
             }
+        } else {
+            Vector camDir = Cam.target() - Cam.position();
+            camDir.normalize();
+
+            Vector targetPos;
+            if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
+                model->moveVertexTo(m_SelectedVertexIndex, targetPos);
+                m_SelectedVertexPos = targetPos;
+
+                std::cout << "Moved vertex " << m_SelectedVertexIndex
+                        << " to " << targetPos.X << ", "
+                        << targetPos.Y << ", " << targetPos.Z << std::endl;
+            }
+
+            model->clearSelection();
+            m_HasSelectedVertex   = false;
+            m_SelectedVertexIndex = -1;
         }
     };
+
 }
 
 void Application::start() {
