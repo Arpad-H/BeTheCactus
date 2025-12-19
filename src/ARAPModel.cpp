@@ -1,4 +1,7 @@
 #include "ARAPModel.h"
+#include "IndexBuffer.h"
+#include <igl/remove_duplicate_vertices.h>
+
 #include <iostream>
 #include <algorithm>
 #include <numeric>
@@ -20,27 +23,75 @@ void ARAPModel::initializeARAP()
     if (MeshCount == 0) return;
 
     const auto& vertices = pMeshes[0].VB.vertices();
+    
+    const int n = static_cast<int>(vertices.size());
+    Eigen::MatrixXd V_raw(n, 3);
+    for (int i = 0; i < n; ++i) {
+        V_raw(i, 0) = vertices[i].X;
+        V_raw(i, 1) = vertices[i].Y;
+        V_raw(i, 2) = vertices[i].Z;
+    }
+
+    IndexBuffer& ib = pMeshes[0].IB;
+    const std::vector<unsigned int>& idx = ib.getIndices();
+    const int numFaces = static_cast<int>(idx.size() / 3);
+    Eigen::MatrixXi F_raw(numFaces, 3);
+    for (int f = 0; f < numFaces; ++f) {
+        F_raw(f, 0) = static_cast<int>(idx[3 * f + 0]);
+        F_raw(f, 1) = static_cast<int>(idx[3 * f + 1]);
+        F_raw(f, 2) = static_cast<int>(idx[3 * f + 2]);
+    }
+
+    std::cout << "Raw mesh: " << V_raw.rows() << " vertices, " << F_raw.rows() << " faces" << std::endl;
+
+    // Merge duplicate vertices
+    Eigen::MatrixXd V_clean;
+    Eigen::VectorXi SVI, SVJ;
+    igl::remove_duplicate_vertices(V_raw, 0, V_clean, SVI, SVJ);
+
+    std::cout << "After merging: " << V_clean.rows() << " unique vertices" << std::endl;
+    std::cout << "SVI size: " << SVI.size() << " (new->old), SVJ size: " << SVJ.size() << " (old->new)" << std::endl;
+
+    // SVJ maps old vertex index -> new vertex index
+    Eigen::MatrixXi F_clean(F_raw.rows(), 3);
+    for (int f = 0; f < F_raw.rows(); ++f) {
+        F_clean(f, 0) = SVJ(F_raw(f, 0)); 
+        F_clean(f, 1) = SVJ(F_raw(f, 1));
+        F_clean(f, 2) = SVJ(F_raw(f, 2));
+    }
+
+    std::cout << "Cleaned mesh: " << V_clean.rows() << " vertices, " << F_clean.rows() << " faces" << std::endl;
+
+    m_V = V_clean;
+    m_F = F_clean;
+    m_U = m_V;
+
+    m_vertexMapToARAP.resize(n);
+    for (int i = 0; i < n; ++i) {
+        m_vertexMapToARAP[i] = SVJ(i); 
+    }
+
     m_OriginalVertices = vertices;
     m_CurrentVertices = vertices;
 
     m_FixedIndices.clear();
-    if (!m_CurrentVertices.empty()) {
-        std::vector<int> indices(m_CurrentVertices.size());
-        std::iota(indices.begin(), indices.end(), 0);
+    const int nARAP = static_cast<int>(m_V.rows());
+    std::vector<int> order(nARAP);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(),
+              [&](int a, int b) {
+                  return m_V(a, 1) < m_V(b, 1); 
+              });
 
-        std::sort(indices.begin(), indices.end(),
-                  [&](int a, int b) {
-                      return m_CurrentVertices[a].Y < m_CurrentVertices[b].Y;
-                  });
+    const size_t numFixed = std::min<size_t>(10, order.size());
+    m_FixedIndices.assign(order.begin(), order.begin() + numFixed);
 
-        const size_t numFixed = std::min<size_t>(10, indices.size());
-        m_FixedIndices.assign(indices.begin(), indices.begin() + numFixed);
-    }
+    m_arapData = std::make_unique<igl::ARAPData>();
+    m_arapPrecomputed = false;
 
-    std::cout << "ARAP initialized with " << m_CurrentVertices.size()
-              << " vertices. Fixed base points: " << m_FixedIndices.size()
-              << std::endl;
+    std::cout << "ARAP initialized with " << nARAP << " unique vertices. Fixed " << m_FixedIndices.size() << " base vertices." << std::endl;
 }
+
 
 void ARAPModel::selectVertex(int index)
 {
@@ -158,9 +209,9 @@ bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexInde
     return false;
 }
 
-bool ARAPModel::isFixed(int index) const
+bool ARAPModel::isFixed(int arapIndex) const
 {
-    return std::find(m_FixedIndices.begin(), m_FixedIndices.end(), index) != m_FixedIndices.end();
+    return std::find(m_FixedIndices.begin(), m_FixedIndices.end(), arapIndex) != m_FixedIndices.end();
 }
 
 void ARAPModel::moveVertexTo(int index, const Vector& newPos)
@@ -181,9 +232,72 @@ void ARAPModel::resetVertices()
         return;
 
     m_CurrentVertices = m_OriginalVertices;
+    m_U = m_V;
+
+    m_arapPrecomputed = false;
 
     clearSelection();
     updateMesh();
 
     std::cout << "ARAP vertices reset to original positions." << std::endl;
+}
+
+
+void ARAPModel::deformWithARAP(int originalIndex, const Vector& handleTarget)
+{
+    if (originalIndex < 0 || originalIndex >= static_cast<int>(m_vertexMapToARAP.size()))
+        return;
+
+    int handleIndex = m_vertexMapToARAP[originalIndex];
+
+    if (handleIndex < 0 || handleIndex >= static_cast<int>(m_V.rows()))
+        return;
+
+    std::vector<int> constraints = m_FixedIndices;
+
+    if (!isFixed(handleIndex)) {
+        constraints.push_back(handleIndex);
+    }
+
+    const int nb = static_cast<int>(constraints.size());
+    if (nb == 0) return;
+
+    m_b.resize(nb);
+    m_bc.resize(nb, 3);
+
+    for (int i = 0; i < nb; ++i) {
+        const int vi = constraints[i];
+        m_b(i) = vi;
+
+        if (vi == handleIndex && !isFixed(vi)) {
+            m_bc(i, 0) = handleTarget.X;
+            m_bc(i, 1) = handleTarget.Y;
+            m_bc(i, 2) = handleTarget.Z;
+        } else {
+            m_bc(i, 0) = m_U(vi, 0);
+            m_bc(i, 1) = m_U(vi, 1);
+            m_bc(i, 2) = m_U(vi, 2);
+        }
+    }
+
+    m_arapData = std::make_unique<igl::ARAPData>();
+    m_arapData->energy = igl::ARAP_ENERGY_TYPE_SPOKES_AND_RIMS;
+    m_arapData->max_iter = 20;
+
+    const int dim = 3;
+    if (!igl::arap_precomputation(m_V, m_F, dim, m_b, *m_arapData)) {
+        std::cerr << "ARAP precomputation failed!" << std::endl;
+        return;
+    }
+
+    igl::arap_solve(m_bc, *m_arapData, m_U);
+
+    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
+        int arapIdx = m_vertexMapToARAP[i];
+        m_CurrentVertices[i].X = static_cast<float>(m_U(arapIdx, 0));
+        m_CurrentVertices[i].Y = static_cast<float>(m_U(arapIdx, 1));
+        m_CurrentVertices[i].Z = static_cast<float>(m_U(arapIdx, 2));
+    }
+
+    updateMesh();
 }

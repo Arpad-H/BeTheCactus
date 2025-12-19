@@ -25,8 +25,8 @@ class BaseCamera
 {
 public:
     virtual void update() = 0;
-    virtual const Matrix& getViewMatrix() const  = 0;
-    virtual const Matrix& getProjectionMatrix() const  = 0;
+    virtual const Engine::Matrix& getViewMatrix() const  = 0;
+    virtual const Engine::Matrix& getProjectionMatrix() const  = 0;
     virtual Vector position() const  = 0;
     virtual ~BaseCamera() {};
 };
@@ -40,7 +40,7 @@ public:
     float x = (2.0f * mx) / WindowWidth - 1.0f;
     float y = 1.0f - (2.0f * my) / WindowHeight;
 
-    Matrix invVP = (m_ProjMatrix * m_ViewMatrix).invert();
+    Engine::Matrix invVP = (m_ProjMatrix * m_ViewMatrix).invert();
 
     Vector nearPoint = invVP * Vector(x, y, -1.0f); 
     Vector farPoint  = invVP * Vector(x, y,  1.0f); 
@@ -64,9 +64,9 @@ public:
     void mouseInput( int x, int y, int Button, int State);
 
     virtual void update();
-    virtual const Matrix& getViewMatrix() const;
-    virtual const void setViewMatrix(const Matrix& m);
-    virtual const Matrix& getProjectionMatrix() const;
+    virtual const Engine::Matrix& getViewMatrix() const;
+    virtual const void setViewMatrix(const Engine::Matrix& m);
+    virtual const Engine::Matrix& getProjectionMatrix() const;
 
 
 protected:
@@ -77,8 +77,8 @@ protected:
     void rotate( float x, float y );
     Vector getVSpherePos( float x, float y);
     Vector rotateAxisAngle( Vector v, Vector n, float a);
-    Matrix m_ViewMatrix;
-    Matrix m_ProjMatrix;
+    Engine::Matrix m_ViewMatrix;
+    Engine::Matrix m_ProjMatrix;
     Vector m_Position;
     Vector m_Target;
     Vector m_Up;

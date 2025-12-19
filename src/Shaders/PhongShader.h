@@ -20,7 +20,6 @@
 #include <assert.h>
 #include "../Color.h"
 #include "../Vector.h"
-#include "../Matrix.h"
 #include "../Camera.h"
 #include "BaseShader.h"
 #include "../Texture.h"

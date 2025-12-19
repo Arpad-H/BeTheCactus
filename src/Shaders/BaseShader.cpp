@@ -173,7 +173,7 @@ void BaseShader::setParameter(GLint ID, const Color& Param) const
     glUniform3f(ID, Param.R, Param.G, Param.B);
 }
 
-void BaseShader::setParameter(GLint ID, const Matrix& Param) const
+void BaseShader::setParameter(GLint ID, const Engine::Matrix& Param) const
 {
     glUniformMatrix4fv(ID, 1, GL_FALSE, Param.m);
 }

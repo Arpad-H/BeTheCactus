@@ -10,12 +10,12 @@
 
 #define WEAK_EPSILON 1e-4f
 
-Matrix::Matrix()
+Engine::Matrix::Matrix()
 {
 
 }
 
-Matrix::Matrix( float _00, float _01, float _02, float _03,
+Engine::Matrix::Matrix( float _00, float _01, float _02, float _03,
                 float _10, float _11, float _12, float _13,
                 float _20, float _21, float _22, float _23,
                 float _30, float _31, float _32, float _33 ) :
@@ -26,33 +26,33 @@ Matrix::Matrix( float _00, float _01, float _02, float _03,
 {
 }
 
-Matrix::operator float*()
+Engine::Matrix::operator float*()
 {
     return m;
 }
-Matrix::operator const float* const()
+Engine::Matrix::operator const float* const()
 {
     return m;
 }
 
-Matrix Matrix::operator*(const Matrix& M) const
+Engine::Matrix Engine::Matrix::operator*(const Engine::Matrix& M) const
 {
-    Matrix Out = *this;
+    Engine::Matrix Out = *this;
     Out.multiply(M);
     return Out;
 }
-Matrix& Matrix::operator*=(const Matrix& M)
+Engine::Matrix& Engine::Matrix::operator*=(const Engine::Matrix& M)
 {
     multiply(M);
     return *this;
 }
 
-Vector Matrix::operator*(const Vector& v) const
+Vector Engine::Matrix::operator*(const Vector& v) const
 {
     return transformVec4x4(v);
 }
 
-bool Matrix::operator==(const Matrix& M)
+bool Engine::Matrix::operator==(const Engine::Matrix& M)
 {
     const float Epsilon = WEAK_EPSILON;
     return fabs(m00-M.m00)<=Epsilon && fabs(m01-M.m01)<=Epsilon && fabs(m02-M.m02)<=Epsilon && fabs(m03-M.m03)<=Epsilon &&
@@ -63,7 +63,7 @@ bool Matrix::operator==(const Matrix& M)
     return false;
 }
 
-Vector Matrix::transformVec4x4( const Vector& v) const
+Vector Engine::Matrix::transformVec4x4( const Vector& v) const
 {
     float X = m00*v.X + m01*v.Y + m02*v.Z + m03;
     float Y = m10*v.X + m11*v.Y + m12*v.Z + m13;
@@ -72,7 +72,7 @@ Vector Matrix::transformVec4x4( const Vector& v) const
     return Vector( X/W, Y/W, Z/W);
 
 }
-Vector Matrix::transformVec3x3( const Vector& v) const
+Vector Engine::Matrix::transformVec3x3( const Vector& v) const
 {
     float X = m00*v.X + m01*v.Y + m02*v.Z;
     float Y = m10*v.X + m11*v.Y + m12*v.Z;
@@ -81,72 +81,71 @@ Vector Matrix::transformVec3x3( const Vector& v) const
 }
 
 
-bool Matrix::operator!=(const Matrix& M)
+bool Engine::Matrix::operator!=(const Engine::Matrix& M)
 {
     return !(*this==M);
 }
 
-Vector Matrix::left() const
+Vector Engine::Matrix::left() const
 {
     return Vector(-m00, -m10, -m20);
 }
 
-Vector Matrix::right() const
+Vector Engine::Matrix::right() const
 {
     return Vector(m00, m10, m20);
 }
 
-Vector Matrix::up() const
+Vector Engine::Matrix::up() const
 {
     return Vector(m01, m11, m21);
 }
 
-Vector Matrix::down() const
+Vector Engine::Matrix::down() const
 {
     return Vector(-m01, -m11, -m21);
 }
 
-Vector Matrix::forward() const
+Vector Engine::Matrix::forward() const
 {
     return Vector(m02, m12, m22);
 }
 
-Vector Matrix::backward() const
+Vector Engine::Matrix::backward() const
 {
     return Vector(-m02, -m12, -m22);
 }
 
-Vector Matrix::translation() const
+Vector Engine::Matrix::translation() const
 {
     return Vector(m03, m13, m23);
 }
 
-void Matrix::up( const Vector& v)
+void Engine::Matrix::up( const Vector& v)
 {
     m01 = v.X;
     m11 = v.Y;
     m21 = v.Z;
 }
 
-void Matrix::forward( const Vector& v)
+void Engine::Matrix::forward( const Vector& v)
 {
     m02 = v.X;
     m12 = v.Y;
     m22 = v.Z;
 }
 
-void Matrix::right( const Vector& v)
+void Engine::Matrix::right( const Vector& v)
 {
     m00 = v.X;
     m10 = v.Y;
     m20 = v.Z;
 }
 
-Matrix& Matrix::multiply(const Matrix& M )
+Engine::Matrix& Engine::Matrix::multiply(const Engine::Matrix& M )
 {
-    const Matrix& A = *this;
-
-    Matrix Tmp(
+    const Engine::Matrix& A = *this;
+    Engine::Matrix Tmp(
         A.m00 * M.m00 + A.m01 * M.m10  + A.m02 * M.m20 + A.m03 * M.m30,
         A.m00 * M.m01 + A.m01 * M.m11  + A.m02 * M.m21 + A.m03 * M.m31,
         A.m00 * M.m02 + A.m01 * M.m12  + A.m02 * M.m22 + A.m03 * M.m32,
@@ -169,7 +168,7 @@ Matrix& Matrix::multiply(const Matrix& M )
     *this = Tmp;
     return *this;
 }
-Matrix& Matrix::translation(float X, float Y, float Z )
+Engine::Matrix& Engine::Matrix::translation(float X, float Y, float Z )
 {
     m00= 1;	m01= 0;	m02= 0;	m03= X;
     m10= 0;	m11= 1;	m12= 0;	m13= Y;
@@ -177,11 +176,11 @@ Matrix& Matrix::translation(float X, float Y, float Z )
     m30= 0;	m31= 0;	m32= 0;	m33= 1;
     return *this;
 }
-Matrix& Matrix::translation(const Vector& XYZ )
+Engine::Matrix& Engine::Matrix::translation(const Vector& XYZ )
 {
     return translation(XYZ.X, XYZ.Y, XYZ.Z);
 }
-Matrix& Matrix::rotationX(float Angle )
+Engine::Matrix& Engine::Matrix::rotationX(float Angle )
 {
     m00= 1;	m01= 0;	m02= 0;	m03= 0;
     m10= 0;					m13= 0;
@@ -194,7 +193,7 @@ Matrix& Matrix::rotationX(float Angle )
 
     return *this;
 }
-Matrix& Matrix::rotationY(float Angle )
+Engine::Matrix& Engine::Matrix::rotationY(float Angle )
 {
             m01= 0;         m03= 0;
     m10= 0;	m11= 1;	m12= 0;	m13= 0;
@@ -207,7 +206,7 @@ Matrix& Matrix::rotationY(float Angle )
 
     return *this;
 }
-Matrix& Matrix::rotationZ(float Angle )
+Engine::Matrix& Engine::Matrix::rotationZ(float Angle )
 {
                     m02= 0;	m03= 0;
                     m12= 0;	m13= 0;
@@ -220,7 +219,7 @@ Matrix& Matrix::rotationZ(float Angle )
 
     return *this;
 }
-Matrix& Matrix::rotationYawPitchRoll( float Yaw, float Pitch, float Roll )
+Engine::Matrix& Engine::Matrix::rotationYawPitchRoll( float Yaw, float Pitch, float Roll )
 {
     float cosx = cos(Pitch);
     float cosy = cos(Yaw);
@@ -250,12 +249,12 @@ Matrix& Matrix::rotationYawPitchRoll( float Yaw, float Pitch, float Roll )
 
     return *this;
 }
-Matrix& Matrix::rotationYawPitchRoll(const Vector& Angles )
+Engine::Matrix& Engine::Matrix::rotationYawPitchRoll(const Vector& Angles )
 {
     rotationYawPitchRoll(Angles.X, Angles.Y, Angles.Z);
     return *this;
 }
-Matrix& Matrix::rotationAxis(const Vector& Axis, float Angle)
+Engine::Matrix& Engine::Matrix::rotationAxis(const Vector& Axis, float Angle)
 {
     const float Si = sin(Angle);
     const float Co = cos(Angle);
@@ -285,7 +284,7 @@ Matrix& Matrix::rotationAxis(const Vector& Axis, float Angle)
 
     return *this;
 }
-Matrix& Matrix::scale(float ScaleX, float ScaleY, float ScaleZ )
+Engine::Matrix& Engine::Matrix::scale(float ScaleX, float ScaleY, float ScaleZ )
 {
     m00= ScaleX;	m01= 0;			m02= 0;			m03= 0;
     m10= 0;			m11= ScaleY;	m12= 0;			m13= 0;
@@ -294,17 +293,17 @@ Matrix& Matrix::scale(float ScaleX, float ScaleY, float ScaleZ )
 
     return *this;
 }
-Matrix& Matrix::scale(const Vector& Scalings )
+Engine::Matrix& Engine::Matrix::scale(const Vector& Scalings )
 {
     scale( Scalings.X, Scalings.Y, Scalings.Z);
     return *this;
 }
-Matrix& Matrix::scale(float Scaling )
+Engine::Matrix& Engine::Matrix::scale(float Scaling )
 {
     scale(Scaling, Scaling, Scaling);
     return *this;
 }
-Matrix& Matrix::identity()
+Engine::Matrix& Engine::Matrix::identity()
 {
     m00= 1;	m01= 0;	m02= 0;	m03= 0;
     m10= 0;	m11= 1;	m12= 0;	m13= 0;
@@ -312,9 +311,9 @@ Matrix& Matrix::identity()
     m30= 0;	m31= 0;	m32= 0;	m33= 1;
     return *this;
 }
-Matrix& Matrix::transpose()
+Engine::Matrix& Engine::Matrix::transpose()
 {
-    Matrix Tmp(
+    Engine::Matrix Tmp(
       m00, m10, m20, m30,
       m01, m11, m21, m31,
       m02, m12, m22, m32,
@@ -322,7 +321,7 @@ Matrix& Matrix::transpose()
     *this = Tmp;
     return *this;
 }
-Matrix& Matrix::invert()
+Engine::Matrix& Engine::Matrix::invert()
 {
     const float num5 = m00;
     const float num4 = m01;
@@ -381,7 +380,7 @@ Matrix& Matrix::invert()
     m33 = (((num5 * num27) - (num4 * num25)) + (num3 * num24)) * num;
     return *this;
 }
-Matrix& Matrix::lookAt(const Vector& Target, const Vector& Up, const Vector& Position)
+Engine::Matrix& Engine::Matrix::lookAt(const Vector& Target, const Vector& Up, const Vector& Position)
 {
     Vector f = Target - Position;
     f.normalize();
@@ -396,7 +395,7 @@ Matrix& Matrix::lookAt(const Vector& Target, const Vector& Up, const Vector& Pos
     m30 = 0;     m31 = 0;     m32 = 0;     m33 = 1;
     return *this;
 }
-Matrix& Matrix::perspective(float Fovy, float AspectRatio, float NearPlane, float FarPlane )
+Engine::Matrix& Engine::Matrix::perspective(float Fovy, float AspectRatio, float NearPlane, float FarPlane )
 {
     assert(NearPlane<FarPlane);
 
@@ -415,7 +414,7 @@ Matrix& Matrix::perspective(float Fovy, float AspectRatio, float NearPlane, floa
     m23 = 2.0f*FarPlane*NearPlane/NearMinusFar;
     return *this;
 }
-Matrix& Matrix::orthographic(float Width, float Height, float Near, float Far )
+Engine::Matrix& Engine::Matrix::orthographic(float Width, float Height, float Near, float Far )
 {
     float FMN = 1.0f/(Far-Near);
     m00 = 2.0f/Width;   m01 = 0.0f;         m02 = 0.0f;      m03 = 0.0f;
@@ -424,7 +423,7 @@ Matrix& Matrix::orthographic(float Width, float Height, float Near, float Far )
     m30 = 0.0f;         m31 = 0.0f;         m32 = 0.0f;      m33 = 1.0f;
     return *this;
 }
-float Matrix::determinat()
+float Engine::Matrix::determinat()
 {
     return	m00 * (m11 * m22 - m12 * m21) -
     m01 * (m10 * m22 - m12 * m20) +
@@ -432,9 +431,9 @@ float Matrix::determinat()
 }
 
 //Added lerping function
-Matrix Matrix::lerp(const Matrix& start, const Matrix& end, float t)
+Engine::Matrix Engine::Matrix::lerp(const Matrix& start, const Matrix& end, float t)
 {
-    Matrix result;
+    Engine::Matrix result;
     for (int i = 0; i < 16; ++i) {
         result.m[i] = start.m[i] * (1.0f - t) + end.m[i] * t;
     }
@@ -442,7 +441,7 @@ Matrix Matrix::lerp(const Matrix& start, const Matrix& end, float t)
 
 }
 
-void Matrix::print()
+void Engine::Matrix::print()
 {
 printf("%f %f %f %f\n", m00, m01, m02, m03);
 	printf("%f %f %f %f\n", m10, m11, m12, m13);

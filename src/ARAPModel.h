@@ -4,6 +4,9 @@
 #include "Model.h"
 #include <vector>
 #include "Ray.h"
+#include <Eigen/Core>
+#include <igl/arap.h>
+#include <memory>
 
 
 class ARAPModel : public Model {
@@ -26,6 +29,10 @@ public:
 
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
+    void deformWithARAP(int handleIndex, const Vector& handleTarget);
+    std::vector<int> m_vertexMapToARAP;   
+    std::vector<int> m_vertexMapFromARAP; 
+
 
 private:
     void initializeARAP();
@@ -37,6 +44,13 @@ private:
     std::vector<Vector> m_OriginalVertices;
     std::vector<int> m_SelectedIndices;
     std::vector<int> m_FixedIndices;
+    Eigen::MatrixXd m_V;   // original positions (n x 3)
+    Eigen::MatrixXd m_U;   // deformed positions (n x 3)
+    Eigen::MatrixXi m_F;   // faces (m x 3)
+    Eigen::VectorXi m_b;   // constrained vertex indices
+    Eigen::MatrixXd m_bc;  // target positions for constraints (|b| x 3)
+    std::unique_ptr<igl::ARAPData> m_arapData; 
+    bool            m_arapPrecomputed = false;
 };
 
 #endif

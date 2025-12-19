@@ -50,6 +50,8 @@ find_package(imgui CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(freeimage CONFIG REQUIRED)
+find_package(Eigen3 CONFIG REQUIRED)
+find_package(libigl CONFIG REQUIRED)
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
@@ -57,14 +59,9 @@ target_link_libraries(${PROJECT_NAME}
     imgui::imgui
     assimp::assimp
     GLEW::GLEW
-    freeimage::FreeImage          # if this fails, try FreeImage::FreeImage
-)
-
-# include dirs for your headers + vcpkg-installed headers (e.g. stb)
-target_include_directories(${PROJECT_NAME}
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-    ${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include
+    freeimage::FreeImage
+    igl::igl_core
+    Eigen3::Eigen
 )
 
 if (WIN32)

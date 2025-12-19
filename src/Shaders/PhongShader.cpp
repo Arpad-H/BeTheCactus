@@ -109,7 +109,7 @@ void PhongShader::activate(const BaseCamera& Cam) const
         glUniform3f(LightPosLoc, LightPos.X, LightPos.Y, LightPos.Z);
 
     // always update matrices
-    Matrix ModelViewProj = Cam.getProjectionMatrix() * Cam.getViewMatrix() * modelTransform();
+    Engine::Matrix ModelViewProj = Cam.getProjectionMatrix() * Cam.getViewMatrix() * modelTransform();
     glUniformMatrix4fv(ModelMatLoc, 1, GL_FALSE, modelTransform().m);
     glUniformMatrix4fv(ModelViewProjLoc, 1, GL_FALSE, ModelViewProj.m);
 

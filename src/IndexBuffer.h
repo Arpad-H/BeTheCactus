@@ -32,7 +32,8 @@ public:
     void deactivate();
 
     GLenum indexFormat() { return IndexFormat; }
-    unsigned int indexCount() { return IndexCount; }
+    const std::vector<unsigned int>& getIndices() const { return Indices; }
+    unsigned int getIndexCount() const { return IndexCount; }
 
 private:
 

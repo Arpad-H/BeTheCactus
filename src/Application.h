@@ -59,7 +59,7 @@ protected:
     float deltaTime;
     std::chrono::high_resolution_clock::time_point lastFrameTime;
 
-    Matrix currentView;
+    Engine::Matrix currentView;
     UIManager* uiManager;
     //drawing
     bool drawWireframe = false;

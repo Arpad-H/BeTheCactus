@@ -49,8 +49,8 @@ protected: // protected types
     struct Node
     {
         Node() : Parent(NULL), Children(NULL), ChildCount(0), MeshCount(0), Meshes(NULL) {}
-        Matrix Trans;
-        Matrix GlobalTrans;
+        Engine::Matrix Trans;
+        Engine::Matrix GlobalTrans;
         int* Meshes;
         unsigned int MeshCount;
         Node* Parent;
@@ -66,7 +66,7 @@ protected: // protected methods
 
     void loadNodes(const aiScene* pScene);
     void copyNodesRecursive(const aiNode* paiNode, Node* pNode);
-    Matrix convert(const aiMatrix4x4& m);
+    Engine::Matrix convert(const aiMatrix4x4& m);
     void applyMaterial( unsigned int index);
     void deleteNodes(Node* pNode);
 

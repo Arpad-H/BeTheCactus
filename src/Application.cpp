@@ -86,12 +86,8 @@ Application::Application(GLFWwindow *pWin)
 
             Vector targetPos;
             if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
-                model->moveVertexTo(m_SelectedVertexIndex, targetPos);
+                model->deformWithARAP(m_SelectedVertexIndex, targetPos);
                 m_SelectedVertexPos = targetPos;
-
-                std::cout << "Moved vertex " << m_SelectedVertexIndex
-                        << " to " << targetPos.X << ", "
-                        << targetPos.Y << ", " << targetPos.Z << std::endl;
             }
 
             model->clearSelection();

@@ -161,7 +161,7 @@ void Model::loadMeshes(const aiScene* pScene, bool FitSize, Vector initScale)
             // so wird die längste seite genau in die box passen
             float minScale = std::min(std::min(scaleX, scaleY), scaleZ);
            // std::cout << "minScale" << minScale << std::endl;
-            Matrix m;
+            Engine::Matrix m;
             m.scale(minScale);
             this->transform(m);
         }
@@ -291,7 +291,7 @@ void Model::draw(const BaseCamera& Cam,GLenum mode)
     while (!DrawNodes.empty())
     {
         Node* pNode = DrawNodes.front();
-        Matrix GlobalTransform;
+        Engine::Matrix GlobalTransform;
 
         if (pNode->Parent != NULL)
             pNode->GlobalTrans = pNode->Parent->GlobalTrans * pNode->Trans;
@@ -313,7 +313,7 @@ void Model::draw(const BaseCamera& Cam,GLenum mode)
                 glDrawArrays(GL_POINTS, 0, mesh.VB.vertexCount());
             } else {
                 // Use the IB count for triangles or lines
-                glDrawElements(mode, mesh.IB.indexCount(), mesh.IB.indexFormat(), 0);
+                glDrawElements(mode, mesh.IB.getIndexCount(), mesh.IB.indexFormat(), 0);
             }
             mesh.IB.deactivate();
             mesh.VB.deactivate();
@@ -332,9 +332,9 @@ void Model::draw(const BaseCamera& Cam,GLenum mode)
 	return NULL;
 }*/
 
-Matrix Model::convert(const aiMatrix4x4& m)
+Engine::Matrix Model::convert(const aiMatrix4x4& m)
 {
-    return Matrix(m.a1, m.a2, m.a3, m.a4,
+    return Engine::Matrix(m.a1, m.a2, m.a3, m.a4,
         m.b1, m.b2, m.b3, m.b4,
         m.c1, m.c2, m.c3, m.c4,
         m.d1, m.d2, m.d3, m.d4);

@@ -7,6 +7,7 @@
 
 #include "Vector.h"
 
+namespace Engine {
 class Matrix
 {
 public:
@@ -73,5 +74,6 @@ public:
     static Matrix lerp(const Matrix& start, const Matrix& end, float t);
     void print();
 };
+}
 
 #endif //ARAP_VISUALIZER_MATRIX_H
