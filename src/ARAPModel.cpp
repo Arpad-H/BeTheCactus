@@ -1,6 +1,9 @@
 #include "ARAPModel.h"
 #include <iostream>
 #include <algorithm>
+#include <numeric>
+#include <cmath>
+
 
 ARAPModel::ARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
     : Model(ModelFile, FitSize, initScale)
@@ -20,12 +23,29 @@ void ARAPModel::initializeARAP()
     m_OriginalVertices = vertices;
     m_CurrentVertices = vertices;
 
-    std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
+    m_FixedIndices.clear();
+    if (!m_CurrentVertices.empty()) {
+        std::vector<int> indices(m_CurrentVertices.size());
+        std::iota(indices.begin(), indices.end(), 0);
+
+        std::sort(indices.begin(), indices.end(),
+                  [&](int a, int b) {
+                      return m_CurrentVertices[a].Y < m_CurrentVertices[b].Y;
+                  });
+
+        const size_t numFixed = std::min<size_t>(10, indices.size());
+        m_FixedIndices.assign(indices.begin(), indices.begin() + numFixed);
+    }
+
+    std::cout << "ARAP initialized with " << m_CurrentVertices.size()
+              << " vertices. Fixed base points: " << m_FixedIndices.size()
+              << std::endl;
 }
 
 void ARAPModel::selectVertex(int index)
 {
     if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size())) return;
+    if (isFixed(index)) return;
     if (!isSelected(index)) {
         m_SelectedIndices.push_back(index);
     }
@@ -138,13 +158,20 @@ bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexInde
     return false;
 }
 
+bool ARAPModel::isFixed(int index) const
+{
+    return std::find(m_FixedIndices.begin(), m_FixedIndices.end(), index) != m_FixedIndices.end();
+}
+
 void ARAPModel::moveVertexTo(int index, const Vector& newPos)
 {
     if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
         return;
 
-    m_CurrentVertices[index] = newPos;
+    if (isFixed(index))
+        return;
 
+    m_CurrentVertices[index] = newPos;
     updateMesh();
 }
 

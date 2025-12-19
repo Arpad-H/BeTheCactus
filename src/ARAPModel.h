@@ -24,6 +24,9 @@ public:
     void updateMesh();
     void resetVertices();
 
+    bool isFixed(int index) const;
+    const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
+
 private:
     void initializeARAP();
     void computeEnergy();
@@ -33,6 +36,7 @@ private:
     std::vector<Vector> m_CurrentVertices;
     std::vector<Vector> m_OriginalVertices;
     std::vector<int> m_SelectedIndices;
+    std::vector<int> m_FixedIndices;
 };
 
 #endif
