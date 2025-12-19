@@ -22,6 +22,7 @@ public:
     void moveVertexTo(int index, const Vector& newPos);
     const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
     void updateMesh();
+    void resetVertices();
 
 private:
     void initializeARAP();

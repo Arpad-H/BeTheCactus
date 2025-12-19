@@ -43,6 +43,7 @@ public:
     void showVertices(bool show) { drawVertices = show; }
     void toggleWireframe();
     void toggleVertices();
+    void resetARAPModel();
 protected:
 
     Camera Cam;

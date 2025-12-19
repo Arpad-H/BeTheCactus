@@ -147,3 +147,16 @@ void ARAPModel::moveVertexTo(int index, const Vector& newPos)
 
     updateMesh();
 }
+
+void ARAPModel::resetVertices()
+{
+    if (m_OriginalVertices.empty())
+        return;
+
+    m_CurrentVertices = m_OriginalVertices;
+
+    clearSelection();
+    updateMesh();
+
+    std::cout << "ARAP vertices reset to original positions." << std::endl;
+}

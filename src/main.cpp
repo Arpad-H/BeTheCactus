@@ -31,6 +31,8 @@ float rectangleVertices[] =
 };
 unsigned int msaa_samples = 4;
 
+Application* g_App = nullptr;
+
 auto lastFrameTime = std::chrono::high_resolution_clock::now();
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
@@ -84,6 +86,7 @@ int main() {
 
     Application App(window);
     App.start();
+    g_App = &App;
 
 
     IMGUI_CHECKVERSION();
@@ -137,6 +140,10 @@ int main() {
 void processInput(GLFWwindow *window) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
+
+    if (g_App && glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
+        g_App->resetARAPModel();
+    }
 }
 
 // Called whenever the window size changes

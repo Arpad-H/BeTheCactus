@@ -199,3 +199,18 @@ void Application::toggleWireframe() {
 void Application::toggleVertices() {
     drawVertices = !drawVertices;
 }
+
+void Application::resetARAPModel()
+{
+    if (Models.size() < 2) return;
+
+    auto it = Models.begin();
+    std::advance(it, 1);
+    BaseModel* baseModel = *it;
+
+    if (auto* arap = dynamic_cast<ARAPModel*>(baseModel)) {
+        arap->resetVertices();
+        m_HasSelectedVertex   = false;
+        m_SelectedVertexIndex = -1;
+    }
+}
