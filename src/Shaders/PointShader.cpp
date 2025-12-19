@@ -2,6 +2,7 @@
 // Created by quint on 12/17/2025.
 //
 #define ASSET_DIRECTORY "../assets/"
+#include <GL/glew.h>
 #include "PointShader.h"
 
 PointShader::PointShader() : Col(1.0f,0.0f,0.0f),PointSize(5.0f) {

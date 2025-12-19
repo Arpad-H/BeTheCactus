@@ -1,4 +1,4 @@
-﻿
+﻿#include <GL/glew.h>
 #include "ConstantShader.h"
 
 const char *CVertexShaderCode =

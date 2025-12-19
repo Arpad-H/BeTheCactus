@@ -20,7 +20,6 @@ file(GLOB_RECURSE HEADER_FILES CONFIGURE_DEPENDS include/*.h include/*.hpp)
 add_executable(${PROJECT_NAME}
     ${SRC_FILES}
     ${HEADER_FILES}
-    # Optional explicit list (can be removed if redundant):
     src/Application.cpp
     src/BaseModel.cpp
     src/Camera.cpp
@@ -41,7 +40,7 @@ add_executable(${PROJECT_NAME}
         src/UIManager.h
         src/Shaders/ConstantShader.cpp
         src/Shaders/ConstantShader.h
-        src/Shaders/pointShader.cpp
+        src/Shaders/PointShader.cpp
         src/Shaders/PointShader.h
 )
 
