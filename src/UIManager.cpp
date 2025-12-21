@@ -87,7 +87,7 @@ void UIManager::showHUD(float dtime) {
     if (ImGui::ImageButton("showVertex", showVertexIconID, {32, 32})) {
         //application->showWireframe(true);
         //application->setShadingModel(SHADED);
-        application->setShadingModel(NONE);
+       // application->setShadingModel(NONE);
        // application->showWireframe(false);
         application->toggleVertices();
     }
@@ -106,6 +106,11 @@ void UIManager::update(float dtime) {
 void UIManager::setWindowSize(int w, int h) {
     this->width = w;
     this->height = h;
+}
+
+void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    draw_list->AddRect(pos1, pos2, IM_COL32(255, 165, 0, 255), 0.0f, 0, 2.0f);
 }
 
 void UIManager::scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight) {

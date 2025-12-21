@@ -30,6 +30,8 @@ public:
 
     void setWindowSize(int w, int h);
 
+    void drawSelectionBox(ImVec2 pos1, ImVec2 pos2);
+
 protected:
     int width;
     int height;
@@ -46,6 +48,8 @@ protected:
     float time = 0;
     int ticks = 0;
     float avgFPS;
+
+    ImDrawList* draw_list;
 };
 
 

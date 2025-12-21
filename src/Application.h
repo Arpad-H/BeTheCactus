@@ -15,6 +15,7 @@
 #include "GameObject.h"
 #include "Ray.h"
 #include <functional>
+#include "Matrix.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
@@ -61,6 +62,9 @@ protected:
 
     Engine::Matrix currentView;
     UIManager* uiManager;
+
+    ImVec2 boxStart, boxEnd;
+    bool isSelecting = false;
     //drawing
     bool drawWireframe = false;
     bool drawVertices = false;
@@ -68,7 +72,9 @@ protected:
 
     int   m_SelectedVertexIndex = -1;
     bool  m_HasSelectedVertex   = false;
-    Vector m_SelectedVertexPos; 
+    Vector m_SelectedVertexPos;
+private:
+    void performSelection(Model& model, Camera& cam);
 };
 
 

@@ -7,7 +7,7 @@
 
 #include <cassert>
 #include <math.h>
-
+#include "Matrix.h"
 #include "LinePlaneModel.h"
 #include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
@@ -18,25 +18,24 @@
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
 
 static bool intersectRayPlane(
-    const Ray& ray,
-    const Vector& planePoint,
-    const Vector& planeNormal,
-    Vector& outPos)
-{
+    const Ray &ray,
+    const Vector &planePoint,
+    const Vector &planeNormal,
+    Vector &outPos) {
     float denom = planeNormal.dot(ray.direction);
     if (fabs(denom) < 1e-6f)
-        return false; 
+        return false;
 
     float t = planeNormal.dot(planePoint - ray.origin) / denom;
     if (t < 0.0f)
-        return false; 
+        return false;
 
     outPos = ray.origin + ray.direction * t;
     return true;
 }
 
 
-Application::Application(GLFWwindow *pWin) 
+Application::Application(GLFWwindow *pWin)
     : pWindow(pWin),
       Cam(pWin),
       m_SelectedVertexIndex(-1),
@@ -57,45 +56,44 @@ Application::Application(GLFWwindow *pWin)
     pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
-
-    Cam.clickModel = [this](const Ray &r) {
-        if (Models.size() < 2) return;
-
-        auto it = Models.begin();
-        std::advance(it, 1); 
-        BaseModel* baseModel = *it;
-        ARAPModel* model = dynamic_cast<ARAPModel*>(baseModel);
-        if (!model) return;
-
-        if (!m_HasSelectedVertex) {
-            int idx;
-            Vector pos;
-            if (model->pickVertex(r, 0.2f, idx, pos)) {
-                model->clearSelection();
-                model->selectVertex(idx);
-
-                m_SelectedVertexIndex = idx;
-                m_SelectedVertexPos   = pos;
-                m_HasSelectedVertex   = true;
-
-                model->updateMesh();
-            }
-        } else {
-            Vector camDir = Cam.target() - Cam.position();
-            camDir.normalize();
-
-            Vector targetPos;
-            if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
-                model->deformWithARAP(m_SelectedVertexIndex, targetPos);
-                m_SelectedVertexPos = targetPos;
-            }
-
-            model->clearSelection();
-            m_HasSelectedVertex   = false;
-            m_SelectedVertexIndex = -1;
-        }
-    };
-
+    //
+    // Cam.clickModel = [this](const Ray &r) {
+    //     if (Models.size() < 2) return;
+    //
+    //     auto it = Models.begin();
+    //     std::advance(it, 1);
+    //     BaseModel* baseModel = *it;
+    //     ARAPModel* model = dynamic_cast<ARAPModel*>(baseModel);
+    //     if (!model) return;
+    //
+    //     if (!m_HasSelectedVertex) {
+    //         int idx;
+    //         Vector pos;
+    //         if (model->pickVertex(r, 0.2f, idx, pos)) {
+    //             model->clearSelection();
+    //             model->selectVertex(idx);
+    //
+    //             m_SelectedVertexIndex = idx;
+    //             m_SelectedVertexPos   = pos;
+    //             m_HasSelectedVertex   = true;
+    //
+    //             model->updateMesh();
+    //         }
+    //     } else {
+    //         Vector camDir = Cam.target() - Cam.position();
+    //         camDir.normalize();
+    //
+    //         Vector targetPos;
+    //         if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
+    //             model->deformWithARAP(m_SelectedVertexIndex, targetPos);
+    //             m_SelectedVertexPos = targetPos;
+    //         }
+    //
+    //         model->clearSelection();
+    //         m_HasSelectedVertex   = false;
+    //         m_SelectedVertexIndex = -1;
+    //     }
+    // };
 }
 
 void Application::start() {
@@ -119,7 +117,29 @@ void Application::update(float deltaTime) {
     this->deltaTime = deltaTime;
     //Check Controll Inputs
     Cam.update();
+
+    // left click down
+    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
+        double mx, my;
+        glfwGetCursorPos(pWindow, &mx, &my);
+        if (!isSelecting) {
+            boxStart = ImVec2((float) mx, (float) my);
+            boxEnd = boxStart;
+            isSelecting = true;
+        } else {
+            boxEnd = ImVec2((float) mx, (float) my);
+        }
+    }
+    // left click up
+    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT) == GLFW_RELEASE) {
+        isSelecting = false;
+    }
+
+    if (isSelecting) {
+        uiManager->drawSelectionBox(boxStart, boxEnd);
+    }
 }
+
 
 void Application::draw() {
     // 1. clear screen
@@ -129,6 +149,9 @@ void Application::draw() {
     //First Pass for shaded model
     if (shadingModel == FLAT || shadingModel == SHADED) {
         for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+            (*it)->shader(
+                shadingModel == FLAT ? static_cast<BaseShader *>(pConstShader)
+                                     : static_cast<BaseShader *>(pPhongShader)); //TODO stop switching every frame
             (*it)->draw(Cam);
         }
     } else if (shadingModel == NONE) {
@@ -143,6 +166,7 @@ void Application::draw() {
         glLineWidth(1.5f);
 
         for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+            (*it)->shader(pConstShader);
             (*it)->draw(Cam);
         }
 
@@ -175,7 +199,6 @@ void Application::setShadingModel(ShadingModel model) {
             for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
                 (*it)->shader(pConstShader);
             }
-
             break;
         case SHADED:
             for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
@@ -196,17 +219,43 @@ void Application::toggleVertices() {
     drawVertices = !drawVertices;
 }
 
-void Application::resetARAPModel()
-{
+void Application::resetARAPModel() {
     if (Models.size() < 2) return;
 
     auto it = Models.begin();
     std::advance(it, 1);
-    BaseModel* baseModel = *it;
+    BaseModel *baseModel = *it;
 
-    if (auto* arap = dynamic_cast<ARAPModel*>(baseModel)) {
+    if (auto *arap = dynamic_cast<ARAPModel *>(baseModel)) {
         arap->resetVertices();
-        m_HasSelectedVertex   = false;
+        m_HasSelectedVertex = false;
         m_SelectedVertexIndex = -1;
     }
+}
+
+void Application::performSelection(Model &model, Camera &cam) {
+    Engine::Matrix MVP = cam.getProjectionMatrix() * cam.getViewMatrix() * model.transform();
+
+    // float minX = std::min(boxStart.X, boxEnd.X);
+    // float maxX = std::max(boxStart.X, boxEnd.X);
+    // float minY = std::min(boxStart.Y, boxEnd.Y);
+    // float maxY = std::max(boxStart.Y, boxEnd.Y);
+
+    // for (int i = 0; i < model.vertexCount; ++i) {
+    //     glm::vec3 worldPos = model.vertices[i].position;
+    //     glm::vec4 clipSpace = MVP * glm::vec4(worldPos, 1.0f);
+    //
+    //     // 1. Perspective Divide (to Normalized Device Coordinates -1 to 1)
+    //     glm::vec3 ndc = glm::vec3(clipSpace) / clipSpace.w;
+    //
+    //     // 2. Convert NDC to Screen Space (Pixels)
+    //     float screenX = (ndc.x + 1.0f) * 0.5f * windowWidth;
+    //     float screenY = (1.0f - ndc.y) * 0.5f * windowHeight; // Flip Y for screen coords
+    //
+    //     // 3. Check if inside the box
+    //     if (screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY) {
+    //         // This vertex is selected!
+    //         selectedIndices.push_back(i);
+    //     }
+    // }
 }
