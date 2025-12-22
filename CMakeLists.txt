@@ -20,7 +20,6 @@ file(GLOB_RECURSE HEADER_FILES CONFIGURE_DEPENDS include/*.h include/*.hpp)
 add_executable(${PROJECT_NAME}
     ${SRC_FILES}
     ${HEADER_FILES}
-    # Optional explicit list (can be removed if redundant):
     src/Application.cpp
     src/BaseModel.cpp
     src/Camera.cpp
@@ -33,12 +32,16 @@ add_executable(${PROJECT_NAME}
     src/IndexBuffer.cpp
     src/VertexBuffer.cpp
     src/Color.cpp
-    src/PhongShader.cpp
-    src/BaseShader.cpp
+        src/Shaders/PhongShader.cpp
+        src/Shaders/BaseShader.cpp
     src/RGBImage.cpp
     src/LinePlaneModel.cpp
         src/UIManager.cpp
         src/UIManager.h
+        src/Shaders/ConstantShader.cpp
+        src/Shaders/ConstantShader.h
+        src/Shaders/PointShader.cpp
+        src/Shaders/PointShader.h
 )
 
 # dependencies (vcpkg)
@@ -48,6 +51,7 @@ find_package(assimp CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(freeimage CONFIG REQUIRED)
 find_package(Eigen3 CONFIG REQUIRED)
+find_package(libigl CONFIG REQUIRED)
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
@@ -56,14 +60,8 @@ target_link_libraries(${PROJECT_NAME}
     assimp::assimp
     GLEW::GLEW
     freeimage::FreeImage
+    igl::igl_core
     Eigen3::Eigen
-)
-
-# include dirs for your headers + vcpkg-installed headers (e.g. stb)
-target_include_directories(${PROJECT_NAME}
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-    ${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include
 )
 
 if (WIN32)

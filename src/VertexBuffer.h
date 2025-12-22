@@ -39,7 +39,7 @@ public:
     void addNormal( float x, float y, float z);
     void addNormal( const Vector& v);
     void addInstancePosition(const Vector& Position);
-    void addInstanceRotation(const Matrix& Rotation);
+    void addInstanceRotation(const Engine::Matrix& Rotation);
     void addColor( const Color& c);
     void addTexcoord0( float s, float t, float u=0.0f );
     void addTexcoord1( float s, float t, float u=0.0f );

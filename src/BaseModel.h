@@ -8,17 +8,17 @@
 #include <stdio.h>
 #include "Camera.h"
 #include "Matrix.h"
-#include "BaseShader.h"
+#include "Shaders/BaseShader.h"
 
 class BaseModel
 {
 public:
     BaseModel();
     virtual ~BaseModel();
-    virtual void draw(const BaseCamera& Cam);
+    virtual void draw(const BaseCamera& Cam,GLenum mode = GL_TRIANGLES);
     virtual void update(float dt) {}
-    const Matrix& transform() const { return Transform; }
-    void transform( const Matrix& m) { Transform = m; }
+    const Engine::Matrix& transform() const { return Transform; }
+    void transform( const Engine::Matrix& m) { Transform = m; }
     virtual void shader( BaseShader* shader, bool deleteOnDestruction=false );
     virtual BaseShader* shader() const { return pShader; }
     virtual bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos)
@@ -27,7 +27,7 @@ public:
         return false; 
     }
 protected:
-    Matrix Transform;
+    Engine::Matrix Transform;
     BaseShader* pShader;
     bool DeleteShader;
 

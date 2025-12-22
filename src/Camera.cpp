@@ -173,18 +173,18 @@ Vector Camera::rotateAxisAngle( Vector v, Vector n, float a)
     return o;
 }
 
-const Matrix& Camera::getViewMatrix() const
+const Engine::Matrix& Camera::getViewMatrix() const
 {
     return m_ViewMatrix;
 }
 
-const void Camera::setViewMatrix(const Matrix& m)
+const void Camera::setViewMatrix(const Engine::Matrix& m)
 {
 m_ViewMatrix = m;
     return void();
 }
 
-const Matrix& Camera::getProjectionMatrix() const
+const Engine::Matrix& Camera::getProjectionMatrix() const
 {
     return m_ProjMatrix;
 }

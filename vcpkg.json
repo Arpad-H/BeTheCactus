@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "arap-visualizer",
   "version": "1.0",
   "dependencies": [
@@ -15,6 +15,7 @@
     "assimp",
     "stb",
     "freeimage",
-    "eigen3"
+    "eigen3",
+    "libigl"
   ]
 }

@@ -21,8 +21,8 @@ public:
     bool loadModels(const char* ModelFilePath,bool Fitsize, Vector initScale,Model& model);
     virtual void update(float dtime);
     virtual void draw(const BaseCamera& Cam);
-    Matrix initTransform;
-    Matrix scale;
+    Engine::Matrix initTransform;
+    Engine::Matrix scale;
 
 };
 

@@ -3,7 +3,7 @@
 //
 
 #include "GameObject.h"
-#include "PhongShader.h"
+#include "Shaders/PhongShader.h"
 #define _USE_MATH_DEFINES
 #include <math.h>
 #include <algorithm>

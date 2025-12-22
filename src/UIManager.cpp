@@ -9,15 +9,17 @@
 #include "Texture.h"
 
 
-UIManager::UIManager() {
-    const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-3.png");
+UIManager::UIManager()  {
+    const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "shadedView.png");
     shadedIconID = (intptr_t) shadedViewButtonTex->getTextureID();
-    const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle.png");
-    wireframeIconID = (intptr_t) wireframeViewButtonTex->getTextureID();
-    const Texture *flatShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-1.png");
+    const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showWireframe.png");
+    showWireframeIconID = (intptr_t) wireframeViewButtonTex->getTextureID();
+    const Texture *flatShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "flatShaded.png");
     flatShadedIconID = (intptr_t) flatShadedButtonTex->getTextureID();
-    const Texture *WireframeShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "Toggle-2.png");
-    WireframeShadedIconID = (intptr_t) WireframeShadedButtonTex->getTextureID();
+    const Texture *showVertsButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showVertex.png");
+    showVertexIconID = (intptr_t) showVertsButtonTex->getTextureID();
+    const Texture *noShadingButtonTex = Texture::LoadShared(ASSET_DIRECTORY "closedEye.png");
+    noShadingIconID = (intptr_t) noShadingButtonTex->getTextureID();
 }
 
 UIManager::~UIManager() {
@@ -48,56 +50,54 @@ void UIManager::showHUD(float dtime) {
 
     ImGui::Begin("Shading Model");
 
+    if (ImGui::ImageButton("noShading", noShadingIconID, {32, 32})) {
+        application->setShadingModel(NONE);
+        //  application->showWireframe(false);
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("No Shading (hidden)");
+
+    ImGui::SameLine();
 
     if (ImGui::ImageButton("shaded", shadedIconID, {32, 32})) {
-        std::cout << "shaded";
+        application->setShadingModel(SHADED);
+      //  application->showWireframe(false);
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("shaded");
 
     ImGui::SameLine();
 
-    if (ImGui::ImageButton("wireframe", wireframeIconID, {32, 32})) {
-        std::cout << "wireframe";
+    if (ImGui::ImageButton("showWireframe", showWireframeIconID, {32, 32})) {
+        //application->setShadingModel(NONE);
+        application->toggleWireframe();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("wireframe");
+        ImGui::SetTooltip("Toggle Wireframe");
 
     ImGui::SameLine();
 
     if (ImGui::ImageButton("flatShaded", flatShadedIconID, {32, 32})) {
-        std::cout << "flatShaded";
+        application->setShadingModel(FLAT);
+       // application->showWireframe(false);
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("flatShaded");
 
     ImGui::SameLine();
 
-    if (ImGui::ImageButton("WireframeShaded", WireframeShadedIconID, {32, 32})) {
-        std::cout << "WireframeShaded";
+    if (ImGui::ImageButton("showVertex", showVertexIconID, {32, 32})) {
+        //application->showWireframe(true);
+        //application->setShadingModel(SHADED);
+       // application->setShadingModel(NONE);
+       // application->showWireframe(false);
+        application->toggleVertices();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("WireframeShaded");
+        ImGui::SetTooltip("Toggle Vertexes");
 
 
     ImGui::End();
 }
 
-void UIManager::showPauseMenu() {
-    /* ImGui::SetNextWindowPos(ImVec2(width / 2, height * 0.15));
-     ImGui::SetNextWindowSize(ImVec2(1024 * 0.5, 268 * 0.5));
-     ImGui::Begin("Pause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing);
-     ImVec2 windowSize = ImGui::GetWindowSize();
-
-     // Calculate position for the button to be centered
-     ImVec2 textSize = ImGui::CalcTextSize("Continue");
-     int elementPos = windowSize.x * 0.5 - textSize.x * 0.5f;
-     ImGui::SetCursorPosX(elementPos);
-     if (ImGui::Button("Continue"))
-     {
-         changeState(GameState::Paused);
-     }
-     ImGui::End();*/
-}
 
 void UIManager::update(float dtime) {
 }
@@ -106,6 +106,11 @@ void UIManager::update(float dtime) {
 void UIManager::setWindowSize(int w, int h) {
     this->width = w;
     this->height = h;
+}
+
+void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    draw_list->AddRect(pos1, pos2, IM_COL32(255, 165, 0, 255), 0.0f, 0, 2.0f);
 }
 
 void UIManager::scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight) {
