@@ -1,18 +1,18 @@
-#include "ARAPModel.h"
+#include "EigenARAPModel.h"
 #include <iostream>
 #include <algorithm>
 
-ARAPModel::ARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
+EigenARAPModel::EigenARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
     : Model(ModelFile, FitSize, initScale), m_HandleIndex(-1), m_HandleOffset(0.1, 0.1, 0.1) // temp translation
 {
     initializeARAP();
 }
 
-ARAPModel::~ARAPModel()
+EigenARAPModel::~EigenARAPModel()
 {
 }
 
-void ARAPModel::initializeARAP()
+void EigenARAPModel::initializeARAP()
 {
     if (MeshCount == 0) return;
 
@@ -34,7 +34,7 @@ void ARAPModel::initializeARAP()
     std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
 }
 
-void ARAPModel::selectVertex(int index)
+void EigenARAPModel::selectVertex(int index)
 {
     if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size())) return;
     if (!isSelected(index))
@@ -59,7 +59,7 @@ void ARAPModel::selectVertex(int index)
     }
 }
 
-void ARAPModel::deselectVertex(int index)
+void EigenARAPModel::deselectVertex(int index)
 {
     auto it = std::find(m_SelectedIndices.begin(), m_SelectedIndices.end(), index);
     if (it != m_SelectedIndices.end())
@@ -72,22 +72,22 @@ void ARAPModel::deselectVertex(int index)
     }
 }
 
-void ARAPModel::clearSelection()
+void EigenARAPModel::clearSelection()
 {
     m_SelectedIndices.clear();
 }
 
-bool ARAPModel::isSelected(int index) const
+bool EigenARAPModel::isSelected(int index) const
 {
     return std::find(m_SelectedIndices.begin(), m_SelectedIndices.end(), index) != m_SelectedIndices.end();
 }
 
-const std::vector<int>& ARAPModel::getSelectedIndices() const
+const std::vector<int>& EigenARAPModel::getSelectedIndices() const
 {
     return m_SelectedIndices;
 }
 
-void ARAPModel::update(float dt)
+void EigenARAPModel::update(float dt)
 {
     if (m_AnchorIndices.size() > 4 and m_HandleIndex != -1)
     {
@@ -99,7 +99,7 @@ void ARAPModel::update(float dt)
     }
 }
 
-void ARAPModel::updateGlobalMatrix()
+void EigenARAPModel::updateGlobalMatrix()
 {
     globalToReduced.clear();
     reducedToGlobal.clear();
@@ -146,7 +146,7 @@ void ARAPModel::updateGlobalMatrix()
     assert(solver.info() == Eigen::Success);
 }
 
-void ARAPModel::computeLocalStep()
+void EigenARAPModel::computeLocalStep()
 {
 #pragma omp parallel for
     for (size_t i = 0; i < m_CurrentVertices.size(); ++i)
@@ -176,7 +176,7 @@ void ARAPModel::computeLocalStep()
     }
 }
 
-void ARAPModel::computeGlobalStep()
+void EigenARAPModel::computeGlobalStep()
 {
     Eigen::VectorXf b_x = Eigen::VectorXf::Zero(m_CurrentVertices.size() - m_SelectedIndices.size());
     Eigen::VectorXf b_y = Eigen::VectorXf::Zero(m_CurrentVertices.size() - m_SelectedIndices.size());
@@ -233,7 +233,7 @@ void ARAPModel::computeGlobalStep()
 
 }
 
-void ARAPModel::updateMesh()
+void EigenARAPModel::updateMesh()
 {
     if (MeshCount == 0) return;
 
@@ -271,7 +271,7 @@ void ARAPModel::updateMesh()
     vb.end();
 }
 
-float ARAPModel::computeCotan(const Vector& u, const Vector& v) const
+float EigenARAPModel::computeCotan(const Vector& u, const Vector& v) const
 {
     float dot = u.dot(v);
     float length = (u.cross(v)).length();
@@ -283,7 +283,7 @@ float ARAPModel::computeCotan(const Vector& u, const Vector& v) const
     return result;
 }
 
-std::vector<Eigen::Triplet<float>> ARAPModel::computeARAPWeights() const
+std::vector<Eigen::Triplet<float>> EigenARAPModel::computeARAPWeights() const
 {
     const auto& vertices = m_CurrentVertices;
     const auto& indices = pMeshes[0].IB.getIndices();
@@ -335,7 +335,7 @@ std::vector<Eigen::Triplet<float>> ARAPModel::computeARAPWeights() const
     return coefficients;
 }
 
-bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos)
+bool EigenARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos)
 {
     if (MeshCount == 0) return false;
 

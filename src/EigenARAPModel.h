@@ -7,10 +7,10 @@
 #include <Eigen/Dense>
 #include <Eigen/SparseCholesky>
 
-class ARAPModel : public Model {
+class EigenARAPModel : public Model {
 public:
-    ARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
-    virtual ~ARAPModel();
+    EigenARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
+    virtual ~EigenARAPModel();
 
     virtual void update(float dt) override;
 
