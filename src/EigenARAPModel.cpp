@@ -32,43 +32,23 @@ void EigenARAPModel::initializeARAP()
     std::cout << "avg nnz/row = " << (float)weights_Full.nonZeros() / vertices.size() << " (should be ~6 as this is the #constraints per vertex)" << std::endl;
 
     std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
+
 }
 
 void EigenARAPModel::selectVertex(int index)
 {
     if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size())) return;
-    if (!isSelected(index))
-    {
+    if (isFixed(index)) return;
+    if (!isSelected(index)) {
         m_SelectedIndices.push_back(index);
-        if (m_HandleIndex == -1)
-        {
-            // make the first selected vertex the handle
-            m_HandleIndex = index;
-        }
-        else
-        {
-            m_AnchorIndices.push_back(index);
-        }
-    }
-    else
-    {
-        deselectVertex(index);
-    }
-    if (m_HandleIndex != -1 and m_AnchorIndices.size() > 4) {
-        updateGlobalMatrix();
     }
 }
 
 void EigenARAPModel::deselectVertex(int index)
 {
     auto it = std::find(m_SelectedIndices.begin(), m_SelectedIndices.end(), index);
-    if (it != m_SelectedIndices.end())
-    {
+    if (it != m_SelectedIndices.end()) {
         m_SelectedIndices.erase(it);
-    }
-    if (index == m_HandleIndex)
-    {
-        m_HandleIndex = -1;
     }
 }
 
@@ -79,6 +59,7 @@ void EigenARAPModel::clearSelection()
 
 bool EigenARAPModel::isSelected(int index) const
 {
+    if (m_SelectedIndices.empty()) return false;
     return std::find(m_SelectedIndices.begin(), m_SelectedIndices.end(), index) != m_SelectedIndices.end();
 }
 
@@ -89,14 +70,7 @@ const std::vector<int>& EigenARAPModel::getSelectedIndices() const
 
 void EigenARAPModel::update(float dt)
 {
-    if (m_AnchorIndices.size() > 4 and m_HandleIndex != -1)
-    {
-        computeLocalStep();
 
-        computeGlobalStep();
-
-        updateMesh();
-    }
 }
 
 void EigenARAPModel::updateGlobalMatrix()
@@ -240,9 +214,13 @@ void EigenARAPModel::updateMesh()
     VertexBuffer& vb = pMeshes[0].VB;
 
     // move handle seperately
-    m_CurrentVertices[m_HandleIndex].X = m_OriginalVertices[m_HandleIndex].X + m_HandleOffset.x();
-    m_CurrentVertices[m_HandleIndex].Y = m_OriginalVertices[m_HandleIndex].Y + m_HandleOffset.y();
-    m_CurrentVertices[m_HandleIndex].Z = m_OriginalVertices[m_HandleIndex].Z + m_HandleOffset.z();
+    if (m_HandleIndex != -1)
+    {
+        m_CurrentVertices[m_HandleIndex].X = m_OriginalVertices[m_HandleIndex].X + m_HandleOffset.x();
+        m_CurrentVertices[m_HandleIndex].Y = m_OriginalVertices[m_HandleIndex].Y + m_HandleOffset.y();
+        m_CurrentVertices[m_HandleIndex].Z = m_OriginalVertices[m_HandleIndex].Z + m_HandleOffset.z();
+    }
+
 
     std::vector<Vector> normals = vb.normals();
     std::vector<Color> colors = vb.colors();
@@ -269,6 +247,58 @@ void EigenARAPModel::updateMesh()
     }
 
     vb.end();
+}
+
+bool EigenARAPModel::isFixed(int index) const
+{
+    return std::find(m_AnchorIndices.begin(), m_AnchorIndices.end(), index) != m_AnchorIndices.end();
+}
+
+void EigenARAPModel::deformWithARAP(int handleIndex, const Vector& handleTarget)
+{
+    if (handleIndex < 0 || handleIndex >= static_cast<int>(m_OriginalVertices.size()))
+        return;
+    m_HandleIndex = handleIndex;
+    m_HandleOffset = (handleTarget - m_OriginalVertices[handleIndex]).toEigenVector();
+
+    for (int i = 0; i < 10; ++i)
+    {
+        selectVertex(i);
+    }
+    updateGlobalMatrix();
+
+    for (int i = 0; i < m_maxIterations; i++)
+    {
+        computeLocalStep();
+        computeGlobalStep();
+
+    }
+    updateMesh();
+}
+
+void EigenARAPModel::moveVertexTo(int index, const Vector& newPos)
+{
+    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
+        return;
+
+    if (isFixed(index))
+        return;
+
+    m_CurrentVertices[index] = newPos;
+    updateMesh();
+}
+
+void EigenARAPModel::resetVertices()
+{
+    if (m_OriginalVertices.empty())
+        return;
+
+    m_CurrentVertices = m_OriginalVertices;
+
+    clearSelection();
+    updateMesh();
+
+    std::cout << "ARAP vertices reset to original positions." << std::endl;
 }
 
 float EigenARAPModel::computeCotan(const Vector& u, const Vector& v) const
@@ -365,7 +395,6 @@ bool EigenARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVerte
         std::cout << "Picked closest vertex " << bestIdx << " at ("
             << bestPos.X << ", " << bestPos.Y << ", " << bestPos.Z
             << ") distance: " << bestDist << std::endl;
-        selectVertex(bestIdx);
         return true;
     }
 

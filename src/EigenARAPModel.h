@@ -1,6 +1,3 @@
-#ifndef ARAP_VISUALIZER_ARAPMODEL_H
-#define ARAP_VISUALIZER_ARAPMODEL_H
-
 #include "Model.h"
 #include <vector>
 #include "Ray.h"
@@ -21,15 +18,25 @@ public:
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     const std::vector<int>& getSelectedIndices() const;
 
+    void moveVertexTo(int index, const Vector& newPos);
+    const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
+    void updateMesh();
+    void resetVertices();
+
+    bool isFixed(int index) const;
+    const std::vector<int>& getFixedIndices() const { return m_AnchorIndices; }
+    void deformWithARAP(int handleIndex, const Vector& handleTarget);
+
 private:
     void initializeARAP();
     void updateGlobalMatrix();
     void computeLocalStep();
     void computeGlobalStep();
-    void updateMesh();
 
     float computeCotan(const Vector& u, const Vector& v) const;
     std::vector<Eigen::Triplet<float>> computeARAPWeights() const;
+
+    int m_maxIterations = 1;
 
     std::vector<Vector> m_CurrentVertices;
     std::vector<Vector> m_OriginalVertices;
@@ -53,5 +60,3 @@ private:
     // and back
     std::vector<int> reducedToGlobal;
 };
-
-#endif

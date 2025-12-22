@@ -11,6 +11,7 @@
 #include "LinePlaneModel.h"
 #include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
+#include "EigenARAPModel.h"
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
 #define ASSET_DIRECTORY "../assets/"
@@ -53,47 +54,47 @@ Application::Application(GLFWwindow *pWin)
     pModel->shader(pConstShader);
     Models.push_back(pModel);
 
-    pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
-    //
-    // Cam.clickModel = [this](const Ray &r) {
-    //     if (Models.size() < 2) return;
-    //
-    //     auto it = Models.begin();
-    //     std::advance(it, 1);
-    //     BaseModel* baseModel = *it;
-    //     ARAPModel* model = dynamic_cast<ARAPModel*>(baseModel);
-    //     if (!model) return;
-    //
-    //     if (!m_HasSelectedVertex) {
-    //         int idx;
-    //         Vector pos;
-    //         if (model->pickVertex(r, 0.2f, idx, pos)) {
-    //             model->clearSelection();
-    //             model->selectVertex(idx);
-    //
-    //             m_SelectedVertexIndex = idx;
-    //             m_SelectedVertexPos   = pos;
-    //             m_HasSelectedVertex   = true;
-    //
-    //             model->updateMesh();
-    //         }
-    //     } else {
-    //         Vector camDir = Cam.target() - Cam.position();
-    //         camDir.normalize();
-    //
-    //         Vector targetPos;
-    //         if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
-    //             model->deformWithARAP(m_SelectedVertexIndex, targetPos);
-    //             m_SelectedVertexPos = targetPos;
-    //         }
-    //
-    //         model->clearSelection();
-    //         m_HasSelectedVertex   = false;
-    //         m_SelectedVertexIndex = -1;
-    //     }
-    // };
+
+    Cam.clickModel = [this](const Ray &r) {
+        if (Models.size() < 2) return;
+
+        auto it = Models.begin();
+        std::advance(it, 1);
+        BaseModel* baseModel = *it;
+        EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(baseModel);
+        if (!model) return;
+
+        if (!m_HasSelectedVertex) {
+            int idx;
+            Vector pos;
+            if (model->pickVertex(r, 0.2f, idx, pos)) {
+                model->clearSelection();
+                model->selectVertex(idx);
+
+                m_SelectedVertexIndex = idx;
+                m_SelectedVertexPos   = pos;
+                m_HasSelectedVertex   = true;
+
+                model->updateMesh();
+            }
+        } else {
+            Vector camDir = Cam.target() - Cam.position();
+            camDir.normalize();
+
+            Vector targetPos;
+            if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
+                model->deformWithARAP(m_SelectedVertexIndex, targetPos);
+                m_SelectedVertexPos = targetPos;
+            }
+
+            model->clearSelection();
+            m_HasSelectedVertex   = false;
+            m_SelectedVertexIndex = -1;
+        }
+    };
 }
 
 void Application::start() {

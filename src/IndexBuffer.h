@@ -35,8 +35,6 @@ public:
     const std::vector<unsigned int>& getIndices() const { return Indices; }
     unsigned int getIndexCount() const { return IndexCount; }
 
-    const std::vector<unsigned int>& getIndices() const { return Indices; }
-
 private:
 
     std::vector<unsigned int> Indices;
