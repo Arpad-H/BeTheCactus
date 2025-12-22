@@ -1,6 +1,7 @@
 //
 // Created by quint on 12/4/2025.
 //
+#include <Eigen/Core>
 
 #ifndef ARAP_VISUALIZER_VECTOR_H
 #define ARAP_VISUALIZER_VECTOR_H
@@ -33,6 +34,8 @@ public:
     bool operator==(const Vector& v) const;
     bool operator!=(const Vector& v) const;
     Vector& toUnitVector();
+
+    Eigen::Vector3f toEigenVector() const;
 
     Vector lerp(const Vector &other, float t);
     float length() const;

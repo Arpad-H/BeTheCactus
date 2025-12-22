@@ -21,7 +21,7 @@ public:
     void transform( const Engine::Matrix& m) { Transform = m; }
     virtual void shader( BaseShader* shader, bool deleteOnDestruction=false );
     virtual BaseShader* shader() const { return pShader; }
-    virtual bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const
+    virtual bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos)
     {
         std::cout << "pickVertex called on BaseModel object" << std::endl;
         return false; 
