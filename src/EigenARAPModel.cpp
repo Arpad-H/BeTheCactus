@@ -400,3 +400,12 @@ bool EigenARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVerte
 
     return false;
 }
+
+Vector EigenARAPModel::getVertex(int index) const
+{
+    if (index >= 0 && index < static_cast<int>(m_CurrentVertices.size()))
+    {
+        return m_CurrentVertices[index];
+    }
+    return Vector(0, 0, 0);
+}

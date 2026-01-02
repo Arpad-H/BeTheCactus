@@ -19,7 +19,7 @@ public:
     const std::vector<int>& getSelectedIndices() const;
 
     void moveVertexTo(int index, const Vector& newPos);
-    const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
+    Vector getVertex(int index) const;
     void updateMesh();
     void resetVertices();
 

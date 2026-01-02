@@ -181,6 +181,60 @@ void Application::draw() {
             (*it)->draw(Cam, GL_POINTS);
         }
     }
+
+    if (Models.size() >= 2) {
+        auto it = Models.begin();
+        std::advance(it, 1);
+        EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
+        if (model) {
+            const std::vector<int>& anchors = model->getSelectedIndices();
+            if (!anchors.empty()) {
+                pConstShader->color(Color(0, 0, 1));
+                Engine::Matrix identity;
+                identity.identity();
+                pConstShader->modelTransform(identity);
+                pConstShader->activate(Cam);
+
+                static GLuint vao = 0;
+                static GLuint vbo = 0;
+                if (vao == 0) {
+                    glGenVertexArrays(1, &vao);
+                    glGenBuffers(1, &vbo);
+                    glBindVertexArray(vao);
+                    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+                    glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_DYNAMIC_DRAW);
+                    glEnableVertexAttribArray(0);
+                    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), 0);
+                    glBindVertexArray(0);
+                }
+
+                std::vector<float> points;
+                points.reserve(anchors.size() * 3);
+                for (int idx : anchors) {
+                    Vector pos = model->getVertex(idx);
+                    points.push_back(pos.X);
+                    points.push_back(pos.Y);
+                    points.push_back(pos.Z);
+                }
+
+                glBindBuffer(GL_ARRAY_BUFFER, vbo);
+                glBufferData(GL_ARRAY_BUFFER, points.size() * sizeof(float), points.data(), GL_DYNAMIC_DRAW);
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+                glBindVertexArray(vao);
+                glDisable(GL_PROGRAM_POINT_SIZE);
+                glPointSize(10.0f);
+                glDrawArrays(GL_POINTS, 0, anchors.size());
+                glEnable(GL_PROGRAM_POINT_SIZE);
+                glPointSize(1.0f);
+                glBindVertexArray(0);
+
+                pConstShader->deactivate();
+                pConstShader->color(Color(1, 1, 1));
+            }
+        }
+    }
+
     uiManager->showHUD(deltaTime);
     GLenum Error = glGetError();
     assert(Error == 0);
