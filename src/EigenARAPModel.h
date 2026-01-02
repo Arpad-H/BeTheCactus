@@ -26,7 +26,7 @@ public:
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_AnchorIndices; }
     void deformWithARAP(int handleIndex, const Vector& handleTarget);
-
+    int getVertexCount() const;
 private:
     void initializeARAP();
     void updateGlobalMatrix();

@@ -209,6 +209,20 @@ bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexInde
     return false;
 }
 
+Vector ARAPModel::getVertex(int index) const
+{
+    if (index >= 0 && index < static_cast<int>(m_CurrentVertices.size()))
+    {
+        return m_CurrentVertices[index];
+    }
+    return Vector(0, 0, 0);
+}
+
+int ARAPModel::getVertexCount() const
+{
+    return static_cast<int>(m_CurrentVertices.size());
+}
+
 bool ARAPModel::isFixed(int arapIndex) const
 {
     return std::find(m_FixedIndices.begin(), m_FixedIndices.end(), arapIndex) != m_FixedIndices.end();

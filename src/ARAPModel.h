@@ -23,10 +23,10 @@ public:
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
     const std::vector<int>& getSelectedIndices() const;
     void moveVertexTo(int index, const Vector& newPos);
-    const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
+    Vector getVertex(int index) const;
     void updateMesh();
     void resetVertices();
-
+    int getVertexCount() const;
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
     void deformWithARAP(int handleIndex, const Vector& handleTarget);

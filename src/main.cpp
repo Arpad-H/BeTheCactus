@@ -7,8 +7,18 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
+#include "ARAPModel.h"
+#include "EigenARAPModel.h"
 #include "FreeImage.h"
 #include "UIManager.h"
+#include "Shaders/PhongShader.h"
+#include "Shaders/ConstantShader.h"
+#include "Camera.h"
+#include <vector>
+#include <string>
+#include <cmath>
+#include <iomanip>
+
 #define ASSET_DIRECTORY "../assets/"
 
 // Settings
@@ -42,8 +52,115 @@ void processInput(GLFWwindow *window);
 void configureImGuiStyle();
 void renderUI();
 
+void saveScreenshot(const char* filename, int width, int height) {
+    BYTE* pixels = new BYTE[3 * width * height];
+    glReadPixels(0, 0, width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels);
 
-int main() {
+    FIBITMAP* image = FreeImage_ConvertFromRawBits(pixels, width, height, 3 * width, 24, 0x0000FF, 0xFF0000, 0x00FF00, false);
+    FreeImage_Save(FIF_PNG, image, filename, 0);
+
+    FreeImage_Unload(image);
+    delete[] pixels;
+}
+
+void runEvaluation(GLFWwindow* window) {
+    std::string modelPath = ASSET_DIRECTORY "cactus.obj";
+    
+    ARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+
+    int vCount = refModel.getVertexCount();
+    int vCountTest = testModel.getVertexCount();
+
+    Camera cam(window); 
+    cam.setPosition(Vector(0, 5, 15));
+    cam.setTarget(Vector(0, 5, 0));
+    cam.update(); 
+
+    PhongShader* pShader = new PhongShader();
+    
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
+
+    float minY = 1e9f;
+    float maxY = -1e9f;
+    int topVertexIdx = -1;
+
+    for (int i = 0; i < vCount; ++i) {
+        Vector v = refModel.getVertex(i);
+        if (v.Y < minY) minY = v.Y;
+        if (v.Y > maxY) {
+            maxY = v.Y;
+            topVertexIdx = i;
+        }
+    }
+
+    float height = maxY - minY;
+    float anchorThreshold = minY + height * 0.1f;
+    std::vector<int> anchors;
+
+    for (int i = 0; i < vCount; ++i) {
+        Vector v = refModel.getVertex(i);
+        if (v.Y <= anchorThreshold) {
+            anchors.push_back(i);
+        }
+    }
+
+    for (int idx : anchors) {
+        refModel.selectVertex(idx);
+        testModel.selectVertex(idx);
+    }
+
+    Vector startPos = refModel.getVertex(topVertexIdx);
+    Vector targetPos = startPos + Vector(2.0f, -1.0f, 2.0f); // Significant movement
+
+    std::cout << "Deforming handle from (" << startPos.X << "," << startPos.Y << "," << startPos.Z << ") to ("
+              << targetPos.X << "," << targetPos.Y << "," << targetPos.Z << ")" << std::endl;
+
+    refModel.deformWithARAP(topVertexIdx, targetPos);
+    testModel.deformWithARAP(topVertexIdx, targetPos);
+
+    glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    refModel.shader(pShader, false);
+    refModel.draw(cam);
+    saveScreenshot("result_ref_model.png", SCR_WIDTH, SCR_HEIGHT);
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    testModel.shader(pShader, false);
+    testModel.draw(cam);
+    saveScreenshot("result_test_model.png", SCR_WIDTH, SCR_HEIGHT);
+
+    delete pShader; 
+
+    double totalErrorSq = 0.0;
+    double maxError = 0.0;
+    int maxErrorIdx = -1;
+
+    for (int i = 0; i < vCount; ++i) {
+        Vector vRef = refModel.getVertex(i);
+        Vector vTest = testModel.getVertex(i);
+        
+        float distSq = (vRef - vTest).length();
+        float dist = std::sqrt(distSq);
+
+        totalErrorSq += distSq;
+        if (dist > maxError) {
+            maxError = dist;
+            maxErrorIdx = i;
+        }
+    }
+
+    double mse = totalErrorSq / vCount;
+    double rmse = std::sqrt(mse);
+
+    std::cout << "RMSE:      " << std::fixed << std::setprecision(6) << rmse << std::endl;
+    std::cout << "Max Error: " << maxError << " (at vertex " << maxErrorIdx << ")" << std::endl;
+}
+
+int main(int argc, char** argv) {
     FreeImage_Initialise();
     // create window
     if (!glfwInit()) {
@@ -84,6 +201,13 @@ int main() {
     std::cout << "Error: " << Error << std::endl;
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTexture, 0);
 
+    // This triggers the evaluation mode
+    if (argc > 1 && std::string(argv[1]) == "--eval") {
+        runEvaluation(window);
+        glfwTerminate();
+        return 0;
+    }
+
     Application App(window);
     App.start();
     g_App = &App;
@@ -116,12 +240,6 @@ int main() {
         /////////////////////
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         App.draw();
-
-
-
-
-
-
 
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
