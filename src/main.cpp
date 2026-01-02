@@ -135,6 +135,9 @@ void runEvaluation(GLFWwindow* window) {
 
     delete pShader; 
 
+    Vector minBound( 1e30f,  1e30f,  1e30f);
+    Vector maxBound(-1e30f, -1e30f, -1e30f);
+
     double totalErrorSq = 0.0;
     double maxError = 0.0;
     int maxErrorIdx = -1;
@@ -143,10 +146,16 @@ void runEvaluation(GLFWwindow* window) {
         Vector vRef = refModel.getVertex(i);
         Vector vTest = testModel.getVertex(i);
         
-        float distSq = (vRef - vTest).length();
-        float dist = std::sqrt(distSq);
+        minBound.X = std::min(minBound.X, vRef.X);
+        minBound.Y = std::min(minBound.Y, vRef.Y);
+        minBound.Z = std::min(minBound.Z, vRef.Z);
+        maxBound.X = std::max(maxBound.X, vRef.X);
+        maxBound.Y = std::max(maxBound.Y, vRef.Y);
+        maxBound.Z = std::max(maxBound.Z, vRef.Z);
 
-        totalErrorSq += distSq;
+        float dist = (vRef - vTest).length(); 
+        
+        totalErrorSq += (double)dist * dist;
         if (dist > maxError) {
             maxError = dist;
             maxErrorIdx = i;
@@ -156,8 +165,15 @@ void runEvaluation(GLFWwindow* window) {
     double mse = totalErrorSq / vCount;
     double rmse = std::sqrt(mse);
 
-    std::cout << "RMSE:      " << std::fixed << std::setprecision(6) << rmse << std::endl;
-    std::cout << "Max Error: " << maxError << " (at vertex " << maxErrorIdx << ")" << std::endl;
+    Vector diagonalVec = maxBound - minBound;
+    float diagonalLength = diagonalVec.length();
+
+    double relativeError = (rmse / diagonalLength) * 100.0;
+
+    std::cout << "Model Diagonal: " << diagonalLength << std::endl;
+    std::cout << "RMSE:           " << std::fixed << std::setprecision(6) << rmse << std::endl;
+    std::cout << "Max Error:      " << maxError << " (at vertex " << maxErrorIdx << ")" << std::endl;
+    std::cout << "Relative Error: " << relativeError << "%" << std::endl;
 }
 
 int main(int argc, char** argv) {

@@ -295,7 +295,7 @@ void ARAPModel::deformWithARAP(int originalIndex, const Vector& handleTarget)
     }
 
     m_arapData = std::make_unique<igl::ARAPData>();
-    m_arapData->energy = igl::ARAP_ENERGY_TYPE_SPOKES_AND_RIMS;
+    m_arapData->energy = igl::ARAP_ENERGY_TYPE_SPOKES;
     m_arapData->max_iter = 20;
 
     const int dim = 3;

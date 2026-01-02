@@ -90,7 +90,6 @@ Application::Application(GLFWwindow *pWin)
                 m_SelectedVertexPos = targetPos;
             }
 
-            model->clearSelection();
             m_HasSelectedVertex   = false;
             m_SelectedVertexIndex = -1;
         }
