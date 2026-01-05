@@ -10,10 +10,15 @@ cmake --build .
 ./ARAP-Visualizer
 ```
 
+## Different ARAP classes
+
+The ```EigenARAPModel``` class is our custom ARAP implementation without any additional libraries (excpet Eigen and some standard c++ stuff).
+The ```ARAPModel``` class is our reference ARAP implementation using ```libigl```.
+
 ## How to use the project
 
 You can select different rendering styles from the menu.
 When left clicking on (or close to a vertex), you can select it and by clicking on another position right after, you can move it there.
 Pressing 'r' clears the state and moves everything back to the original position.
 
-There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation.
+There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation and saves two output frames. The graphical interface is disabled in this mode.
