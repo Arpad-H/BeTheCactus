@@ -12,8 +12,9 @@ cmake --build .
 
 ## Different ARAP classes
 
-The ```EigenARAPModel``` class is our custom ARAP implementation without any additional libraries (excpet Eigen and some standard c++ stuff).
-The ```ARAPModel``` class is our reference ARAP implementation using ```libigl```.
+The ```EigenARAPModel``` class is our custom ARAP implementation without any additional libraries (excpet Eigen and some standard c++ stuff). 
+The ```SRARAPDeformer``` implements an ARAP variant for smooth rotation.
+The ```ARAPModel``` class is our reference ARAP implementation using ```libigl```. 
 
 ## How to use the project
 

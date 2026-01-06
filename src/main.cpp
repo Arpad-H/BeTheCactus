@@ -9,6 +9,7 @@
 #include "Application.h"
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"
+#include "SRARAPDeformer.h"
 #include "FreeImage.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
@@ -67,7 +68,8 @@ void runEvaluation(GLFWwindow* window) {
     std::string modelPath = ASSET_DIRECTORY "cactus.obj";
     
     ARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
-    EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    //EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
 
     int vCount = refModel.getVertexCount();
     int vCountTest = testModel.getVertexCount();

@@ -12,6 +12,7 @@
 #include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"
+#include "SRARAPDeformer.h"
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
 #define ASSET_DIRECTORY "../assets/"
