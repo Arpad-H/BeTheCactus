@@ -47,6 +47,9 @@ public:
     void addTexcoord3( float s, float t, float u=0.0f );
     void addVertex( float x, float y, float z);
     void addVertex( const Vector& v);
+    void addHighlight(float value = 1.0f);
+    void highlightVertex(unsigned int idx, float value = 1.0f);
+    void clearHighlights();
     void end();
 
     void activate();
@@ -77,6 +80,7 @@ private:
         TEXCOORD2 = 1<<5,
         TEXCOORD3 = 1<<6,
         INSTANCEPOS = 1<<7,
+        HIGHLIGHT = 1<<8,
       //  INSTANCEROT = 1<<8,
     };
     std::vector<Vector> Vertices;
@@ -87,6 +91,7 @@ private:
     std::vector<Vector> Texcoord2;
     std::vector<Vector> Texcoord3;
     std::vector<Vector> InstancePositions;
+    std::vector<float> Highlights; 
  //   std::vector<Matrix> InstanceRotations;
     unsigned int ActiveAttributes;
     bool WithinBeginBlock;

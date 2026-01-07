@@ -36,6 +36,11 @@ class Camera : public BaseCamera
 public:
     
     std::function<void(const Ray&)> clickModel;
+    std::function<void(const Ray&, const Ray&)> dragModel;
+    std::function<void()> finishDraggingModel;
+    bool leftPressed = false;
+	Ray startRay;
+
     Ray screenPosToRay(double mx, double my) const {
     float x = (2.0f * mx) / WindowWidth - 1.0f;
     float y = 1.0f - (2.0f * my) / WindowHeight;

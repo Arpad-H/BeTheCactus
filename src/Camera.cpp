@@ -43,55 +43,45 @@ void Camera::setUp( const Vector& Up)
     m_Up = Up;
 }
 
-void Camera::mouseInput( int x, int y, int Button, int State)
+void Camera::mouseInput(int x, int y, int Button, int State)
 {
 
-    static bool leftPressed = false;
+	if (m_LastMouseX == -1) m_LastMouseX = x;
+	if (m_LastMouseY == -1) m_LastMouseY = y;
 
-    if(State == GLFW_PRESS)
-    {
-        if(m_LastMouseX==-1) m_LastMouseX = x;
-        if(m_LastMouseY==-1) m_LastMouseY = y;
-        
-        if( Button == GLFW_MOUSE_BUTTON_LEFT )
-        {
-            //rotate((float)x, (float)y );
-            if (!leftPressed && clickModel)
-            {
+	Ray currentRay = screenPosToRay((double)x, (double)y);
+
+	if (State == GLFW_PRESS)
+	{
+		if (Button == GLFW_MOUSE_BUTTON_LEFT)
+		{
+			if (!leftPressed)
+			{
+                startRay = currentRay;
                 leftPressed = true;
-                Ray r = screenPosToRay((double)x, (double)y);
-                clickModel(r);
+                if(clickModel){
+				    //clickModel(startRay);
+                }
+			}else{
+                dragModel(startRay, currentRay);
             }
+		}
+		else if (Button == GLFW_MOUSE_BUTTON_RIGHT)
+			rotate((float)x, (float)y);
+		else if (Button == GLFW_MOUSE_BUTTON_MIDDLE)
+			zoom((float)(m_LastMouseY - y) * 0.01f);
+	}
+	else if (State == GLFW_RELEASE)
+	{
+        if(leftPressed){
+            std::cout << "Finished Dragging"<< std::endl;
+            finishDraggingModel();
         }
-        else if( Button == GLFW_MOUSE_BUTTON_RIGHT)
-        {
-            //pan( (float)(m_LastMouseX-x)*0.01f, (float)(m_LastMouseY-y)*0.01f );
-            rotate((float)x, (float)y );
-        }
-        else if( Button == GLFW_MOUSE_BUTTON_MIDDLE)
-        {
-            zoom( (float)(m_LastMouseY-y)*0.01f );
-            
-        }
-    }
-    else if (State == GLFW_RELEASE)
-    {
-        if (Button == GLFW_MOUSE_BUTTON_LEFT)
-        {
-            leftPressed = false;
-        }
-    }
-    else
-    {
-        m_Position += m_Panning + m_Zoom + m_Rotation;
-        m_Target += m_Panning;
-        m_Panning = Vector(0,0,0);
-        m_Zoom = Vector(0,0,0);
-        m_Rotation = Vector(0,0,0);
-        m_LastMouseX = -1;
-        m_LastMouseY = -1;
+		leftPressed = false;
+	}
 
-    }
+	m_LastMouseX = x;
+	m_LastMouseY = y;
 }
 
 void Camera::pan( float dx, float dy)

@@ -4,6 +4,8 @@
 #include <Eigen/Dense>
 #include <Eigen/SparseCholesky>
 
+bool intersectRayPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection);
+
 class EigenARAPModel : public Model {
 public:
     EigenARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
@@ -16,12 +18,14 @@ public:
     void clearSelection();
     bool isSelected(int index) const;
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
+    bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance);
     const std::vector<int>& getSelectedIndices() const;
 
     void moveVertexTo(int index, const Vector& newPos);
     const Vector& getVertex(int index) const { return m_CurrentVertices[index]; }
     void updateMesh();
     void resetVertices();
+    void finishDragging();
 
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_AnchorIndices; }
@@ -35,6 +39,7 @@ private:
 
     float computeCotan(const Vector& u, const Vector& v) const;
     std::vector<Eigen::Triplet<float>> computeARAPWeights() const;
+    bool isDragging;
 
     int m_maxIterations = 1;
 

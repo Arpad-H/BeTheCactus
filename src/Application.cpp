@@ -95,6 +95,25 @@ Application::Application(GLFWwindow *pWin)
             m_SelectedVertexIndex = -1;
         }
     };
+Cam.dragModel = [this](const Ray& r1, const Ray& r2)
+{
+    auto it = Models.begin();
+    std::advance(it, 1);
+    EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
+    if (!model) return;
+
+    model->dragVertex(r1, r2, 0.2f);
+};
+
+Cam.finishDraggingModel = [this]()
+{
+    auto it = Models.begin();
+    std::advance(it, 1);
+    EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
+    if (!model) return;
+
+    model->finishDragging();
+};
 }
 
 void Application::start() {
