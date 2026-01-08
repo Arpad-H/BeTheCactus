@@ -236,7 +236,7 @@ void EigenARAPModel::computeLocalStep()
     for (size_t i = 0; i < m_CleanVertices.size(); ++i)
     {
         Eigen::Matrix3f covarianceMatrix = Eigen::Matrix3f::Zero();
-        
+
         for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it)
         {
             size_t j = it.col();
@@ -246,14 +246,21 @@ void EigenARAPModel::computeLocalStep()
             float weight = -it.value(); // Off-diagonal weights are negative
             auto e_i_j = (m_CleanOriginalVertices[i] - m_CleanOriginalVertices[j]).toEigenVector();
             auto e_i_j_prime = (m_CleanCurrentVertices[i] - m_CleanCurrentVertices[j]).toEigenVector();
+
             covarianceMatrix += weight * e_i_j * e_i_j_prime.transpose();
         }
-        // Exercise 5 rotation matrix from SVD code
-        Eigen::JacobiSVD svd(covarianceMatrix, Eigen::ComputeFullU | Eigen::ComputeFullV);
-        const Eigen::Matrix3f& U = svd.matrixU();
-        const Eigen::Matrix3f& V = svd.matrixV();
 
-        const float d = (V * U.transpose()).determinant();
+
+        Eigen::JacobiSVD<Eigen::Matrix3f> svd(
+            covarianceMatrix,
+            Eigen::ComputeFullU | Eigen::ComputeFullV
+        );
+
+        Eigen::Matrix3f U = svd.matrixU();
+        Eigen::Matrix3f V = svd.matrixV();
+
+        // Reflection fix (important for ARAP)
+        float d = (V * U.transpose()).determinant();
         Eigen::Matrix3f D = Eigen::Matrix3f::Identity();
         D(2, 2) = d;
 
