@@ -12,7 +12,7 @@ class PointShader: public BaseShader
 public:
     PointShader();
     void color( const Color& c);
-    void pointSize( float size ) { PointSize = size; }
+    void pointSize( float size );
     const Color& color() const { return Col; }
     virtual void activate(const BaseCamera& Cam) const;
 private:

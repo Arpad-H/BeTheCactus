@@ -31,3 +31,7 @@ void PointShader::color( const Color& c)
 {
     Col = c;
 }
+
+void PointShader::pointSize(float size) {
+    PointSize = size;
+}

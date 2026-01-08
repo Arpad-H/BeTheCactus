@@ -12,25 +12,30 @@
 #include <algorithm>
 #include <GLFW/glfw3.h>
 #include "BaseModel.h"
-#include "GameObject.h"
 #include "Ray.h"
 #include <functional>
 #include "Matrix.h"
+#include "SharedEnums.h"
+#include "TransformGizmo.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/PointShader.h"
+#include "Shaders/VertexColorShader.h"
 class UIManager;
-enum ShadingModel {
-    FLAT,
-    SHADED,
-    NONE,
+
+enum class DragOwner
+{
+    None,
+    Gizmo,
+    SelectionBox
 };
+
+
 class Application {
 public:
     typedef std::list<BaseModel*> ModelList;
-    typedef std::list<GameObject*> GameObjectList;
     Application(GLFWwindow* pWin);
     void start();
     void update(float deltaTime);
@@ -40,17 +45,19 @@ public:
 
     // void setShadingModel(ShadingModel model, bool showWireframe, bool showVertices);
     void setShadingModel(ShadingModel model);
+    void setVertexSelectionMode(VertexSelectionMode mode);
     void showWireframe(bool show) { drawWireframe = show; }
     void showVertices(bool show) { drawVertices = show; }
     void toggleWireframe();
     void toggleVertices();
     void resetARAPModel();
 protected:
-
+    TransformGizmo gizmo;
     Camera Cam;
     ModelList Models;
 
     ConstantShader* pConstShader;
+    VertexColorShader* pVertexColorShader;
     PhongShader* pPhongShader;
     PointShader* pPointShader;
 
@@ -63,18 +70,31 @@ protected:
     Engine::Matrix currentView;
     UIManager* uiManager;
 
-    ImVec2 boxStart, boxEnd;
-    bool isSelecting = false;
+    ImVec2 LeftDragBoxStart, LeftDragBoxEnd;
+    ImVec2 RightDragBoxStart, RightDragBoxEnd;
+    bool isLeftSelecting = false;
+    bool isLeftDragging = false;
+    bool isRightSelecting = false;
+    bool isRightDragging = false;
+    int lastLeftState = GLFW_RELEASE; //to prevent Release triggering when mouse button is up without being pressed before
+    int lastRightState = GLFW_RELEASE; //to prevent Release triggering when mouse button is up without being pressed before
+    const float DRAG_THRESHOLD = 5.0f; //pixels that mouse must move to be considered a drag
     //drawing
     bool drawWireframe = false;
     bool drawVertices = false;
     ShadingModel shadingModel = SHADED;
-
+    VertexSelectionMode vertexSelectionMode = NOSELECTION;
+    DragOwner leftDragOwner = DragOwner::None;
     int   m_SelectedVertexIndex = -1;
     bool  m_HasSelectedVertex   = false;
     Vector m_SelectedVertexPos;
 private:
-    void performSelection(Model& model, Camera& cam);
+    void performBoxSelection();
+
+
+    int windowWidth, windowHeight;
+    std::vector<int> selectedIndices;
+
 };
 
 

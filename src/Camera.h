@@ -24,7 +24,7 @@
 class BaseCamera
 {
 public:
-    virtual void update() = 0;
+    virtual void update(bool updateMouse) = 0;
     virtual const Engine::Matrix& getViewMatrix() const  = 0;
     virtual const Engine::Matrix& getProjectionMatrix() const  = 0;
     virtual Vector position() const  = 0;
@@ -36,19 +36,7 @@ class Camera : public BaseCamera
 public:
     
     std::function<void(const Ray&)> clickModel;
-    Ray screenPosToRay(double mx, double my) const {
-    float x = (2.0f * mx) / WindowWidth - 1.0f;
-    float y = 1.0f - (2.0f * my) / WindowHeight;
-
-    Engine::Matrix invVP = (m_ProjMatrix * m_ViewMatrix).invert();
-
-    Vector nearPoint = invVP * Vector(x, y, -1.0f); 
-    Vector farPoint  = invVP * Vector(x, y,  1.0f); 
-
-    Vector dir = farPoint - nearPoint;
-    dir.normalize();
-    return { nearPoint, dir };
-    }
+    Ray screenPosToRay(double mx, double my) const ;
 
     Camera(GLFWwindow* pWin);
     virtual ~Camera() {};
@@ -56,22 +44,26 @@ public:
     virtual Vector position() const;
     Vector target() const;
     Vector up() const;
-
+    Vector getDirection() const{
+        return (target() - position()).normalize();
+    }
     void setPosition( const Vector& Pos);
     void setTarget( const Vector& Target);
     void setUp( const Vector& Up);
 
     void mouseInput( int x, int y, int Button, int State);
 
-    virtual void update();
+    virtual void update(bool updateMouse = true);
     virtual const Engine::Matrix& getViewMatrix() const;
     virtual const void setViewMatrix(const Engine::Matrix& m);
     virtual const Engine::Matrix& getProjectionMatrix() const;
-
+    Vector worldToScreen(
+        const Vector& world,
+        const Camera& cam) const;
 
 protected:
-    void updateMouseInput();
 
+void updateMouseInput();
     void pan( float dx, float dy);
     void zoom( float dz);
     void rotate( float x, float y );

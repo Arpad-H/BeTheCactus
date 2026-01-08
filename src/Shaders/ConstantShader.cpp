@@ -32,8 +32,8 @@ ConstantShader::ConstantShader() : Col(1.0f,0.0f,0.0f)
 void ConstantShader::activate(const BaseCamera& Cam) const
 {
     BaseShader::activate(Cam);
-    
-    glUniform3f(ColorLoc, Col.R, Col.G, Col.B);
+    if (UpdateState & COLOR_CHANGED)
+        glUniform3f(ColorLoc, Col.R, Col.G, Col.B);
     // always update matrices
     Engine::Matrix ModelView = Cam.getViewMatrix() * ModelTransform;
     Engine::Matrix ModelViewProj = Cam.getProjectionMatrix() * ModelView;
@@ -42,4 +42,5 @@ void ConstantShader::activate(const BaseCamera& Cam) const
 void ConstantShader::color( const Color& c)
 {
     Col = c;
+    UpdateState |= COLOR_CHANGED;
 }

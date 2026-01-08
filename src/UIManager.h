@@ -20,7 +20,15 @@ public:
 
     void showMainMenu();
 
+    void showSceneStats();
+
+    void showShadingMenu();
+
+    void showVertexMarkingMenu();
+
     void showHUD(float dtime);
+
+    void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
 
     void showPauseMenu();
 

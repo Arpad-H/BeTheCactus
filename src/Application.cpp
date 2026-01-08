@@ -6,6 +6,7 @@
 #include "Application.h"
 
 #include <cassert>
+#include <corecrt_math_defines.h>
 #include <math.h>
 #include "Matrix.h"
 #include "LinePlaneModel.h"
@@ -13,6 +14,7 @@
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"
 #include "SRARAPDeformer.h"
+#include "TransformGizmo.h"
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
 #define ASSET_DIRECTORY "../assets/"
@@ -43,18 +45,16 @@ Application::Application(GLFWwindow *pWin)
       m_SelectedVertexIndex(-1),
       m_HasSelectedVertex(false) {
     pConstShader = new ConstantShader();
+    pVertexColorShader = new VertexColorShader();
     pConstShader->color(Color(1, 1, 1));
     pPhongShader = new PhongShader();
     pPointShader = new PointShader();
 
-    int width, height;
-    glfwGetWindowSize(pWindow, &width, &height);
+    gizmo = TransformGizmo();
+
+    glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
     BaseModel *pModel;
-    pModel = new LinePlaneModel(10, 10, 10, 10);
-    pModel->shader(pConstShader);
-    Models.push_back(pModel);
-
     pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
@@ -64,8 +64,8 @@ Application::Application(GLFWwindow *pWin)
 
         auto it = Models.begin();
         std::advance(it, 1);
-        BaseModel* baseModel = *it;
-        EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(baseModel);
+        BaseModel *baseModel = *it;
+        EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(baseModel);
         if (!model) return;
 
         if (!m_HasSelectedVertex) {
@@ -76,8 +76,8 @@ Application::Application(GLFWwindow *pWin)
                 model->selectVertex(idx);
 
                 m_SelectedVertexIndex = idx;
-                m_SelectedVertexPos   = pos;
-                m_HasSelectedVertex   = true;
+                m_SelectedVertexPos = pos;
+                m_HasSelectedVertex = true;
 
                 model->updateMesh();
             }
@@ -91,7 +91,7 @@ Application::Application(GLFWwindow *pWin)
                 m_SelectedVertexPos = targetPos;
             }
 
-            m_HasSelectedVertex   = false;
+            m_HasSelectedVertex = false;
             m_SelectedVertexIndex = -1;
         }
     };
@@ -112,38 +112,130 @@ void Application::start() {
     uiManager->setAppListener(this);
 }
 
-
 void Application::update(float deltaTime) {
     time += deltaTime;
     this->deltaTime = deltaTime;
-    //Check Controll Inputs
-    Cam.update();
 
-    // left click down
-    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
-        double mx, my;
-        glfwGetCursorPos(pWindow, &mx, &my);
-        if (!isSelecting) {
-            boxStart = ImVec2((float) mx, (float) my);
-            boxEnd = boxStart;
-            isSelecting = true;
-        } else {
-            boxEnd = ImVec2((float) mx, (float) my);
+    gizmo.update(Cam);
+
+    //Check Controll Inputs
+    int currentLeftState = glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT);
+    int currentRightState = glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_RIGHT);
+
+    double mx, my;
+    glfwGetCursorPos(pWindow, &mx, &my);
+    ImVec2 mousePos((float) mx, (float) my);
+
+    // LEFT PRESS
+    if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE) {
+        // 1️⃣ First: check gizmo
+        if (gizmo.isHoveringAxis(Cam, mx, my))
+        {
+            leftDragOwner = DragOwner::Gizmo;
+            gizmo.beginDrag(Cam, mx, my);
+        }
+        else
+        {
+            // 2️⃣ Otherwise: selection box
+            leftDragOwner = DragOwner::SelectionBox;
+
+            LeftDragBoxStart = mousePos;
+            LeftDragBoxEnd   = mousePos;
+            isLeftDragging   = false;
+            isLeftSelecting = true;
         }
     }
-    // left click up
-    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT) == GLFW_RELEASE) {
-        isSelecting = false;
+
+    // LEFT HELD
+    if (currentLeftState == GLFW_PRESS && isLeftSelecting) {
+        switch (leftDragOwner)
+        {
+            case DragOwner::Gizmo:
+                gizmo.endDrag();
+                break;
+
+            case DragOwner::SelectionBox:
+                LeftDragBoxEnd = mousePos;
+                if (!isLeftDragging)
+                {
+                    ImVec2 delta = ImVec2( LeftDragBoxEnd.x - LeftDragBoxStart.x, LeftDragBoxEnd.y - LeftDragBoxStart.y );
+                    if (delta.x * delta.x + delta.y * delta.y >
+                        DRAG_THRESHOLD * DRAG_THRESHOLD)
+                    {
+                        isLeftDragging = true;
+                    }
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+    // LEFT RELEASE
+    if (lastLeftState == GLFW_PRESS && currentLeftState == GLFW_RELEASE) {
+        switch (leftDragOwner)
+        {
+            case DragOwner::Gizmo:
+                gizmo.endDrag();
+                break;
+
+            case DragOwner::SelectionBox:
+                if (isLeftDragging)
+                    performBoxSelection();
+                else
+                    //performClickSelection(mousePos);
+                break;
+
+            default:
+                break;
+        }
+
+        leftDragOwner  = DragOwner::None;
+        isLeftDragging = false;
+        isLeftSelecting = false;
     }
 
-    if (isSelecting) {
-        uiManager->drawSelectionBox(boxStart, boxEnd);
+    // RIGHT PRESS
+    if (currentRightState == GLFW_PRESS && lastRightState == GLFW_RELEASE) {
+        RightDragBoxStart = mousePos;
+        RightDragBoxEnd = mousePos;
+        isRightSelecting = true;
+        isRightDragging = false;
     }
+    // RIGHT HELD
+    if (currentRightState == GLFW_PRESS && isRightSelecting) {
+        RightDragBoxEnd = mousePos;
+        if (!isRightDragging) {
+            ImVec2 delta = ImVec2(
+                RightDragBoxEnd.x - RightDragBoxStart.x,
+                RightDragBoxEnd.y - RightDragBoxStart.y
+            );
+
+            float distSq = delta.x * delta.x + delta.y * delta.y;
+            if (distSq > DRAG_THRESHOLD * DRAG_THRESHOLD) {
+                isRightDragging = true;
+            }
+        }
+    }
+    // RIGHT RELEASE
+    if (lastRightState == GLFW_PRESS && currentRightState == GLFW_RELEASE) {
+        if (isRightDragging) {
+        } else {
+            setVertexSelectionMode(NOSELECTION);
+        }
+
+        isRightSelecting = false;
+        isRightDragging = false;
+    }
+
+
+    Cam.update(isRightDragging);
+    lastLeftState = currentLeftState;
+    lastRightState = currentRightState;
 }
 
-
 void Application::draw() {
-    // 1. clear screen
+    // clear screen
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
 
@@ -151,8 +243,9 @@ void Application::draw() {
     if (shadingModel == FLAT || shadingModel == SHADED) {
         for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
             (*it)->shader(
-                shadingModel == FLAT ? static_cast<BaseShader *>(pConstShader)
-                                     : static_cast<BaseShader *>(pPhongShader)); //TODO stop switching every frame
+                shadingModel == FLAT
+                    ? static_cast<BaseShader *>(pConstShader)
+                    : static_cast<BaseShader *>(pPhongShader)); //TODO stop switching every frame
             (*it)->draw(Cam);
         }
     } else if (shadingModel == NONE) {
@@ -161,6 +254,7 @@ void Application::draw() {
 
     if (drawWireframe) {
         //Render the wireframe on top with (GL_LINE)
+
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.0f, 1.0f); // Tweak these values if Z-fighting occurs
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -177,65 +271,110 @@ void Application::draw() {
     }
     if (drawVertices) {
         for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+            pPointShader->color(Color(0.8f, 0.8f, 0.0f)); // Dimmer yellow
             (*it)->shader(pPointShader);
             (*it)->draw(Cam, GL_POINTS);
         }
     }
 
-    if (Models.size() >= 2) {
-        auto it = Models.begin();
-        std::advance(it, 1);
-        EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
-        if (model) {
-            const std::vector<int>& anchors = model->getSelectedIndices();
-            if (!anchors.empty()) {
-                pConstShader->color(Color(0, 0, 1));
-                Engine::Matrix identity;
-                identity.identity();
-                pConstShader->modelTransform(identity);
-                pConstShader->activate(Cam);
-
-                static GLuint vao = 0;
-                static GLuint vbo = 0;
-                if (vao == 0) {
-                    glGenVertexArrays(1, &vao);
-                    glGenBuffers(1, &vbo);
-                    glBindVertexArray(vao);
-                    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-                    glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_DYNAMIC_DRAW);
-                    glEnableVertexAttribArray(0);
-                    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), 0);
-                    glBindVertexArray(0);
-                }
-
-                std::vector<float> points;
-                points.reserve(anchors.size() * 3);
-                for (int idx : anchors) {
-                    Vector pos = model->getVertex(idx);
-                    points.push_back(pos.X);
-                    points.push_back(pos.Y);
-                    points.push_back(pos.Z);
-                }
-
-                glBindBuffer(GL_ARRAY_BUFFER, vbo);
-                glBufferData(GL_ARRAY_BUFFER, points.size() * sizeof(float), points.data(), GL_DYNAMIC_DRAW);
-                glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-                glBindVertexArray(vao);
-                glDisable(GL_PROGRAM_POINT_SIZE);
-                glPointSize(10.0f);
-                glDrawArrays(GL_POINTS, 0, anchors.size());
-                glEnable(GL_PROGRAM_POINT_SIZE);
-                glPointSize(1.0f);
-                glBindVertexArray(0);
-
-                pConstShader->deactivate();
-                pConstShader->color(Color(1, 1, 1));
+    // Pass 2: Draw Selected/Handles
+    for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+        //TODO we only use one model so the iteration when drawing is unnecesary
+        auto *model = dynamic_cast<EigenARAPModel *>(*Models.begin());
+        const std::vector<int> &movable = model->getMovableIndices();
+        if (!movable.empty()) {
+            glDisable(GL_DEPTH_TEST); // Make handles visible through the mesh (optional)
+            glPointSize(10.0f);
+            pPointShader->color(Color(0, 1, 0.0f)); // green
+            pPointShader->activate(Cam);
+            glBegin(GL_POINTS);
+            for (int idx: movable) {
+                Vector v = model->getVertex(idx);
+                glVertex3f(v.X, v.Y, v.Z);
             }
+            glEnd();
+            glEnable(GL_DEPTH_TEST);
+        }
+        const std::vector<int> &locked = model->getLockedIndices();
+        if (!locked.empty()) {
+            glDisable(GL_DEPTH_TEST); // Make handles visible through the mesh (optional)
+            glPointSize(10.0f);
+            pPointShader->color(Color(1.0f, 0, 0)); // red
+            pPointShader->activate(Cam);
+            glBegin(GL_POINTS);
+            for (int idx: locked) {
+                Vector v = model->getVertex(idx);
+                glVertex3f(v.X, v.Y, v.Z);
+            }
+            glEnd();
+            glEnable(GL_DEPTH_TEST);
         }
     }
 
+    //TODO this used to draw the blue anchors
+    /*
+        // if (Models.size() >= 2) {
+        //     auto it = Models.begin();
+        //     std::advance(it, 1);
+        //     EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(*it);
+        //     if (model) {
+        //         const std::vector<int> &anchors = model->getSelectedIndices();
+        //         if (!anchors.empty()) {
+        //             pConstShader->color(Color(0, 0, 1));
+        //             Engine::Matrix identity;
+        //             identity.identity();
+        //             pConstShader->modelTransform(identity);
+        //             pConstShader->activate(Cam);
+        //
+        //             static GLuint vao = 0;
+        //             static GLuint vbo = 0;
+        //             if (vao == 0) {
+        //                 glGenVertexArrays(1, &vao);
+        //                 glGenBuffers(1, &vbo);
+        //                 glBindVertexArray(vao);
+        //                 glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        //                 glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_DYNAMIC_DRAW);
+        //                 glEnableVertexAttribArray(0);
+        //                 glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), 0);
+        //                 glBindVertexArray(0);
+        //             }
+        //
+        //             std::vector<float> points;
+        //             points.reserve(anchors.size() * 3);
+        //             for (int idx: anchors) {
+        //                 Vector pos = model->getVertex(idx);
+        //                 points.push_back(pos.X);
+        //                 points.push_back(pos.Y);
+        //                 points.push_back(pos.Z);
+        //             }
+        //
+        //             glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        //             glBufferData(GL_ARRAY_BUFFER, points.size() * sizeof(float), points.data(), GL_DYNAMIC_DRAW);
+        //             glBindBuffer(GL_ARRAY_BUFFER, 0);
+        //
+        //             glBindVertexArray(vao);
+        //             glDisable(GL_PROGRAM_POINT_SIZE);
+        //             glPointSize(10.0f);
+        //             glDrawArrays(GL_POINTS, 0, anchors.size());
+        //             glEnable(GL_PROGRAM_POINT_SIZE);
+        //             glPointSize(1.0f);
+        //             glBindVertexArray(0);
+        //
+        //             pConstShader->deactivate();
+        //             pConstShader->color(Color(1, 1, 1));
+        //         }
+        //     }
+        // }
+        */
+
+    // draw ui stuff
     uiManager->showHUD(deltaTime);
+    uiManager->drawVertexMarkingOverlayGuide(vertexSelectionMode);
+    if (isLeftSelecting && isLeftDragging) {
+        uiManager->drawSelectionBox(LeftDragBoxStart, LeftDragBoxEnd);
+    }
+    gizmo.draw(Cam);
+
     GLenum Error = glGetError();
     assert(Error == 0);
 }
@@ -266,6 +405,10 @@ void Application::setShadingModel(ShadingModel model) {
     }
 }
 
+void Application::setVertexSelectionMode(VertexSelectionMode mode) {
+    vertexSelectionMode = mode;
+}
+
 void Application::toggleWireframe() {
     drawWireframe = !drawWireframe;
 }
@@ -288,29 +431,77 @@ void Application::resetARAPModel() {
     }
 }
 
-void Application::performSelection(Model &model, Camera &cam) {
-    Engine::Matrix MVP = cam.getProjectionMatrix() * cam.getViewMatrix() * model.transform();
+void Application::performBoxSelection() {
+    selectedIndices.clear();
+    // 1. Calculate the Selection Box Bounds once
+    float minX = std::min(LeftDragBoxStart.x, LeftDragBoxEnd.x);
+    float maxX = std::max(LeftDragBoxStart.x, LeftDragBoxEnd.x);
+    float minY = std::min(LeftDragBoxStart.y, LeftDragBoxEnd.y);
+    float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
 
-    // float minX = std::min(boxStart.X, boxEnd.X);
-    // float maxX = std::max(boxStart.X, boxEnd.X);
-    // float minY = std::min(boxStart.Y, boxEnd.Y);
-    // float maxY = std::max(boxStart.Y, boxEnd.Y);
+    for (auto *baseModel: Models) {
+        auto *model = dynamic_cast<EigenARAPModel *>(baseModel);
+        if (!model) continue;
 
-    // for (int i = 0; i < model.vertexCount; ++i) {
-    //     glm::vec3 worldPos = model.vertices[i].position;
-    //     glm::vec4 clipSpace = MVP * glm::vec4(worldPos, 1.0f);
-    //
-    //     // 1. Perspective Divide (to Normalized Device Coordinates -1 to 1)
-    //     glm::vec3 ndc = glm::vec3(clipSpace) / clipSpace.w;
-    //
-    //     // 2. Convert NDC to Screen Space (Pixels)
-    //     float screenX = (ndc.x + 1.0f) * 0.5f * windowWidth;
-    //     float screenY = (1.0f - ndc.y) * 0.5f * windowHeight; // Flip Y for screen coords
-    //
-    //     // 3. Check if inside the box
-    //     if (screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY) {
-    //         // This vertex is selected!
-    //         selectedIndices.push_back(i);
-    //     }
-    // }
+        // 2. Get the full transformation matrix as an Eigen::Matrix4f
+        Eigen::Matrix4f mvp = (Cam.getProjectionMatrix() * Cam.getViewMatrix() * model->transform()).toEigenMatrix();
+
+        // 3. Get all vertices as an N x 3 matrix from your ARAP model
+        const Eigen::MatrixXf &V = model->getVertexPositions(); // N x 3
+        int N = V.rows();
+
+        // 4. Transform all vertices to Clip Space (N x 4)
+        // [V 1] * MVP^T
+        Eigen::MatrixXf V_homo = Eigen::MatrixXf::Ones(N, 4);
+        V_homo.leftCols(3) = V;
+        Eigen::MatrixXf clipSpace = (mvp * V_homo.transpose()).transpose();
+
+        // 5. Compute NDC and Screen Coordinates for all vertices at once
+        // We use .array() for element-wise division and scaling
+        Eigen::ArrayXf ndcX = clipSpace.col(0).array() / clipSpace.col(3).array();
+        Eigen::ArrayXf ndcY = clipSpace.col(1).array() / clipSpace.col(3).array();
+
+        Eigen::ArrayXf screenX = (ndcX + 1.0f) * 0.5f * (float) windowWidth;
+        Eigen::ArrayXf screenY = (1.0f - ndcY) * 0.5f * (float) windowHeight;
+
+        // 6. Filter indices based on the box
+        for (int i = 0; i < N; ++i) {
+            if (screenX(i) >= minX && screenX(i) <= maxX &&
+                screenY(i) >= minY && screenY(i) <= maxY) {
+                selectedIndices.push_back(i);
+            }
+        }
+        std::cout << selectedIndices.size() << std::endl;
+        for (int i = 0; i < selectedIndices.size(); ++i) {
+            switch (vertexSelectionMode) {
+                case MOVABLE:
+                    model->setVertexMovable(selectedIndices[i]);
+                    break;
+                case LOCKED:
+                    model->setVertexLocked(selectedIndices[i]);
+                    break;
+                case DESELECT:
+                    //model->deselectVertex(selectedIndices[i]);
+                    std::cout <<
+                            "not implemented yet. the deselect method from the eigen model has not bee nconected to this"
+                            << std::endl;
+                    break;
+                case NOSELECTION:
+                    break;
+            }
+            // model->selectVertex(selectedIndices[i]);
+        }
+        if (!selectedIndices.empty()) {
+            const std::vector<int> &movable = model->getMovableIndices();
+            if (movable.empty()) return;
+
+            Vector center = Vector(0, 0, 0);
+            for (int idx: movable) {
+                center += model->getVertex(idx);
+            }
+            center =center * (1/(float)movable.size());
+            gizmo.setPosition(center);
+        }
+        vertexSelectionMode = NOSELECTION; //reset to default
+    }
 }

@@ -73,6 +73,7 @@ public:
     float determinat();
     static Matrix lerp(const Matrix& start, const Matrix& end, float t);
     void print();
+    Eigen::Matrix4f toEigenMatrix() const;
 };
 }
 

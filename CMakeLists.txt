@@ -25,8 +25,7 @@ add_executable(${PROJECT_NAME}
     src/Camera.cpp
     src/Vector.cpp
     src/Matrix.cpp
-    src/GameObject.cpp
-    src/Model.cpp
+        src/Model.cpp
     src/AABB.cpp
     src/Texture.cpp
     src/IndexBuffer.cpp
@@ -42,6 +41,11 @@ add_executable(${PROJECT_NAME}
         src/Shaders/ConstantShader.h
         src/Shaders/PointShader.cpp
         src/Shaders/PointShader.h
+        src/TransformGizmo.cpp
+        src/TransformGizmo.h
+        src/Shaders/VertexColorShader.cpp
+        src/Shaders/VertexColorShader.h
+        src/SharedEnums.h
 )
 
 # dependencies (vcpkg)

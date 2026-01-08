@@ -28,26 +28,18 @@ UIManager::~UIManager() {
 void UIManager::showMainMenu() {
 }
 
-void UIManager::showHUD(float dtime) {
-    time += dtime;
-    ticks++;
-    if (time > 1.0f) {
-        avgFPS = 1 / (time / ticks);
-        time = 0;
-        ticks = 0;
-    }
+void UIManager::showSceneStats() {
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(ImVec2(width, height));
-    ImGui::Begin("HUD", nullptr,
+    ImGui::Begin("SceneStats", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize |
                  ImGuiWindowFlags_NoFocusOnAppearing);
 
     ImGui::Text("fps: %d", (int) avgFPS);
     ImGui::End();
+}
 
-    int scaledWidth, scaledHeight;
-    scaleImage(100, 100, scaledWidth, scaledHeight);
-
+void UIManager::showShadingMenu() {
     ImGui::Begin("Shading Model");
 
     if (ImGui::ImageButton("noShading", noShadingIconID, {32, 32})) {
@@ -60,7 +52,7 @@ void UIManager::showHUD(float dtime) {
 
     if (ImGui::ImageButton("shaded", shadedIconID, {32, 32})) {
         application->setShadingModel(SHADED);
-      //  application->showWireframe(false);
+        //  application->showWireframe(false);
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("shaded");
 
@@ -77,7 +69,7 @@ void UIManager::showHUD(float dtime) {
 
     if (ImGui::ImageButton("flatShaded", flatShadedIconID, {32, 32})) {
         application->setShadingModel(FLAT);
-       // application->showWireframe(false);
+        // application->showWireframe(false);
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("flatShaded");
@@ -87,8 +79,8 @@ void UIManager::showHUD(float dtime) {
     if (ImGui::ImageButton("showVertex", showVertexIconID, {32, 32})) {
         //application->showWireframe(true);
         //application->setShadingModel(SHADED);
-       // application->setShadingModel(NONE);
-       // application->showWireframe(false);
+        // application->setShadingModel(NONE);
+        // application->showWireframe(false);
         application->toggleVertices();
     }
     if (ImGui::IsItemHovered())
@@ -98,6 +90,64 @@ void UIManager::showHUD(float dtime) {
     ImGui::End();
 }
 
+void UIManager::showVertexMarkingMenu() {
+    ImGui::Begin("Mark Vertex Actions");
+
+    if (ImGui::Button("Movable")) {
+        application->setVertexSelectionMode(MOVABLE);
+    }
+
+    if (ImGui::Button("Fixed")) {
+        application->setVertexSelectionMode(LOCKED);
+    }
+
+    if (ImGui::Button("Deselect")) {
+        application->setVertexSelectionMode(DESELECT);
+    }
+
+    ImGui::End();
+}
+
+void UIManager::showHUD(float dtime) {
+    time += dtime;
+    ticks++;
+    if (time > 1.0f) {
+        avgFPS = 1 / (time / ticks);
+        time = 0;
+        ticks = 0;
+    }
+    showSceneStats();
+    showShadingMenu();
+    showVertexMarkingMenu();
+}
+
+void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode) {
+    Color color;
+    switch (selectionMode) {
+        case NOSELECTION:
+            return;
+        case MOVABLE:
+            color = Color(0.0f, 1.0f, 0.0f); // Green
+            break;
+        case LOCKED:
+            color = Color(1.0f, 0.0f, 0.0f); // Red
+            break;
+        case DESELECT:
+            color = Color(1.0f, 1.0f, 0.0f); // Yellow
+            break;
+    }
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImGuiIO& io = ImGui::GetIO();
+    float thickness = (io.DisplaySize.x + io.DisplaySize.y) /2.0f * 0.015f;
+    draw_list->AddRect(
+        ImVec2(0, 0),
+        ImVec2(io.DisplaySize.x, io.DisplaySize.y),
+        IM_COL32(color.R *255, color.G *255, color.B *255, 100), // color with alpha
+        0.0f,                      // rounding
+        0,                         // flags
+       thickness                       // thickness
+    );
+}
 
 void UIManager::update(float dtime) {
 }

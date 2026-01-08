@@ -19,7 +19,11 @@ private:
     GLuint ShaderProgram;
     GLint ColorLoc;
     GLint ModelViewProjLoc;
-
+    mutable unsigned int UpdateState;
+    enum UPDATESTATES
+    {
+        COLOR_CHANGED = 1 << 0,
+    };
 };
 
 #endif //ARAP_VISUALIZER_CONSTANTSHADER_H

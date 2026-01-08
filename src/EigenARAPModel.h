@@ -11,14 +11,23 @@ public:
     EigenARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
     virtual ~EigenARAPModel();
 
+    const std::vector<int> &getLockedIndices() const;
+
     virtual void update(float dt) override;
 
     void selectVertex(int index);
+
+    void setVertexMovable(int index);
+
+    void setVertexLocked(int index);
+
     void deselectVertex(int index);
     void clearSelection();
     bool isSelected(int index) const;
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     const std::vector<int>& getSelectedIndices() const;
+
+    const std::vector<int> &getMovableIndices() const;
 
     void deformWithARAP(int handleIndex, const Vector& handleTarget);
     void moveVertexTo(int index, const Vector& newPos);
@@ -34,6 +43,9 @@ public:
     void setMaxIterations(int iterations) { m_maxIterations = iterations; }
     int getMaxIterations() const { return m_maxIterations; }
     bool isFixed(int index) const;
+
+    Eigen::MatrixXf& getVertexPositions();
+
 private:
     void initializeARAP();
     void mergeDuplicateVertices();
@@ -62,7 +74,12 @@ private:
 
     std::vector<Eigen::Matrix3f> m_CellRotations;
 
-    std::vector<int> m_SelectedIndicesClean; 
+    std::vector<int> m_SelectedIndicesClean;
+
+    std::vector<int> lockedIndices;//TODO for visualization for now
+    std::vector<int> movableIndices;
+
+
     std::vector<int> m_FixedIndicesClean;    
     int m_HandleIndex; 
     Eigen::Vector3f m_HandleOffset;
@@ -77,4 +94,6 @@ private:
     std::vector<int> reducedToGlobal; 
 
     int m_maxIterations = 20;
+
+    Eigen::MatrixXf m_V_Render;
 };

@@ -134,6 +134,15 @@ void EigenARAPModel::selectVertex(int index)
     }
 }
 
+void EigenARAPModel::setVertexMovable(int index)
+{
+    movableIndices.push_back(index);
+}
+void EigenARAPModel::setVertexLocked(int index)
+{
+    lockedIndices.push_back(index);
+}
+
 void EigenARAPModel::deselectVertex(int index)
 {
     if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size())) return;
@@ -173,6 +182,14 @@ bool EigenARAPModel::isFixedClean(int cleanIndex) const
 const std::vector<int>& EigenARAPModel::getSelectedIndices() const
 {
     return m_SelectedIndicesClean;
+}
+const std::vector<int>& EigenARAPModel::getMovableIndices() const
+{
+    return movableIndices;
+}
+const std::vector<int>& EigenARAPModel::getLockedIndices() const
+{
+    return lockedIndices;
 }
 
 void EigenARAPModel::update(float dt)
@@ -370,6 +387,19 @@ bool EigenARAPModel::isFixed(int index) const
     if (index < 0 || index >= static_cast<int>(m_VertexMapToClean.size())) return false;
     int cleanIndex = m_VertexMapToClean[index];
     return isFixedClean(cleanIndex);
+}
+
+Eigen::MatrixXf & EigenARAPModel::getVertexPositions() {
+    if (m_V_Render.rows() != m_CurrentVertices.size()) {
+        m_V_Render.resize(m_CurrentVertices.size(), 3);
+    }
+
+    for (int i = 0; i < m_CurrentVertices.size(); ++i) {
+        m_V_Render(i, 0) = m_CurrentVertices[i].X;
+        m_V_Render(i, 1) = m_CurrentVertices[i].Y;
+        m_V_Render(i, 2) = m_CurrentVertices[i].Z;
+    }
+    return m_V_Render;
 }
 
 void EigenARAPModel::deformWithARAP(int handleIndex, const Vector& handleTarget)
