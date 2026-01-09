@@ -29,7 +29,9 @@ public:
     void beginDrag(const Camera& cam, double mx, double my);
     void updateDrag(const Camera& cam, double mx, double my);
     void endDrag();
-
+    Eigen::Vector2f projectAxisToScreen(
+        const Camera& cam,
+        Axis axis) const;
     Vector intersectDragPlane(const Camera &cam, double mx, double my) const;
 
     ConstantShader* pShader;
@@ -45,7 +47,7 @@ private:
 
     Vector dragStartWorld;
     Vector gizmoStartPos;
-
+    Eigen::Vector2f dragStartMouseScreen;
 
 
     float computeWorldScaleForScreenSize(

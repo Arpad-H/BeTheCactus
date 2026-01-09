@@ -39,6 +39,19 @@ Vector Camera::up() const {
     return m_Up;
 }
 
+Vector Camera::forward() const {
+    Vector dir = target() - position();
+    dir.normalize();
+    return dir;
+}
+
+Vector Camera::right() const {
+    Vector dir = forward();
+    Vector right = dir.cross(m_Up);
+    right.normalize();
+    return right;
+}
+
 void Camera::setPosition(const Vector &Pos) {
     m_Position = Pos;
     m_Panning = m_Rotation = m_Zoom = Vector(0, 0, 0);
@@ -175,15 +188,15 @@ const Engine::Matrix &Camera::getProjectionMatrix() const {
     return m_ProjMatrix;
 }
 
-Vector Camera::worldToScreen(const Vector &world, const Camera &cam) const {
-    Eigen::Matrix VP = (cam.getProjectionMatrix() * cam.getViewMatrix()).toEigenMatrix();
+Vector Camera::worldToScreen(const Vector &world) const {
+    Eigen::Matrix VP = (getProjectionMatrix() * getViewMatrix()).toEigenMatrix();
     Eigen::Vector4f clip = VP * Eigen::Vector4f(world.X, world.Y, world.Z, 1.0f);
 
     clip /= clip.w();
 
     return {
-        (clip.x() * 0.5f + 0.5f) * cam.WindowWidth,
-        (1.0f - (clip.y() * 0.5f + 0.5f)) * cam.WindowHeight,
+        (clip.x() * 0.5f + 0.5f) * WindowWidth,
+        (1.0f - (clip.y() * 0.5f + 0.5f)) * WindowHeight,
         clip.z()
     };
 }

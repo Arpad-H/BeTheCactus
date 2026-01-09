@@ -44,6 +44,9 @@ public:
     virtual Vector position() const;
     Vector target() const;
     Vector up() const;
+    Vector forward() const;
+    Vector right() const;
+
     Vector getDirection() const{
         return (target() - position()).normalize();
     }
@@ -58,8 +61,7 @@ public:
     virtual const void setViewMatrix(const Engine::Matrix& m);
     virtual const Engine::Matrix& getProjectionMatrix() const;
     Vector worldToScreen(
-        const Vector& world,
-        const Camera& cam) const;
+        const Vector& world) const;
 
 protected:
 

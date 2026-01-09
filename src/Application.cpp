@@ -139,36 +139,38 @@ void Application::update(float deltaTime) {
             // 2️⃣ Otherwise: selection box
             leftDragOwner = DragOwner::SelectionBox;
 
-            LeftDragBoxStart = mousePos;
-            LeftDragBoxEnd   = mousePos;
-            isLeftDragging   = false;
-            isLeftSelecting = true;
         }
+        LeftDragBoxStart = mousePos;
+        LeftDragBoxEnd   = mousePos;
+        isLeftDragging   = false;
+        isLeftSelecting = true;
     }
 
     // LEFT HELD
     if (currentLeftState == GLFW_PRESS && isLeftSelecting) {
-        switch (leftDragOwner)
+        LeftDragBoxEnd = mousePos; //always check for drag state
+        if (!isLeftDragging)
         {
-            case DragOwner::Gizmo:
-                gizmo.endDrag();
-                break;
+            ImVec2 delta = ImVec2( LeftDragBoxEnd.x - LeftDragBoxStart.x, LeftDragBoxEnd.y - LeftDragBoxStart.y );
+            if (delta.x * delta.x + delta.y * delta.y >
+                DRAG_THRESHOLD * DRAG_THRESHOLD)
+            {
+                isLeftDragging = true;
+            }
+        }
+        if (isLeftDragging){
+            switch (leftDragOwner)
+            {
+                case DragOwner::Gizmo:
+                    gizmo.updateDrag(Cam, mx, my);
+                    break;
 
-            case DragOwner::SelectionBox:
-                LeftDragBoxEnd = mousePos;
-                if (!isLeftDragging)
-                {
-                    ImVec2 delta = ImVec2( LeftDragBoxEnd.x - LeftDragBoxStart.x, LeftDragBoxEnd.y - LeftDragBoxStart.y );
-                    if (delta.x * delta.x + delta.y * delta.y >
-                        DRAG_THRESHOLD * DRAG_THRESHOLD)
-                    {
-                        isLeftDragging = true;
-                    }
-                }
-                break;
+                case DragOwner::SelectionBox:
+                    break;
 
-            default:
-                break;
+                default:
+                    break;
+            }
         }
     }
     // LEFT RELEASE
@@ -370,7 +372,7 @@ void Application::draw() {
     // draw ui stuff
     uiManager->showHUD(deltaTime);
     uiManager->drawVertexMarkingOverlayGuide(vertexSelectionMode);
-    if (isLeftSelecting && isLeftDragging) {
+    if (isLeftSelecting && isLeftDragging && leftDragOwner == DragOwner::SelectionBox) {
         uiManager->drawSelectionBox(LeftDragBoxStart, LeftDragBoxEnd);
     }
     gizmo.draw(Cam);

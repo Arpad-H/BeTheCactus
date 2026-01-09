@@ -20,22 +20,21 @@ void TransformGizmo::update(const Camera &cam) {
 }
 
 void TransformGizmo::draw(const Camera &cam) {
-
     float scale = computeWorldScaleForScreenSize(position, cam, screenSize);
     float thickness = screenSize * 0.06f;
     pShader->activate(cam);
     pShader->color(Color(1.0f, 0, 0));
-    drawLine(position, position + Vector(scale, 0, 0),cam, thickness);
+    drawLine(position, position + Vector(scale, 0, 0), cam, thickness);
     pShader->activate(cam);
     pShader->color(Color(0, 1.0f, 0));
-    drawLine(position, position + Vector(0, scale, 0),cam, thickness);
+    drawLine(position, position + Vector(0, scale, 0), cam, thickness);
     pShader->activate(cam);
     pShader->color(Color(0, 0, 1.0f));
-    drawLine(position, position + Vector(0, 0, scale),cam, thickness);
+    drawLine(position, position + Vector(0, 0, scale), cam, thickness);
 }
 
 //TODO currently infinite axis length. should be capped to a certain length
-bool TransformGizmo::isHoveringAxis(const Camera & cam, double mx, double my)  {
+bool TransformGizmo::isHoveringAxis(const Camera &cam, double mx, double my) {
     Ray ray = cam.screenPosToRay(mx, my);
 
     float scale = computeWorldScaleForScreenSize(
@@ -44,30 +43,27 @@ bool TransformGizmo::isHoveringAxis(const Camera & cam, double mx, double my)  {
     float pickRadius = computeWorldScaleForScreenSize(
         position, cam, 6.0f); // ~6px tolerance
 
-    struct Test
-    {
+    struct Test {
         Axis axis;
         Vector dir;
     };
 
     Test axes[] = {
-        { Axis::X, Vector(1,0,0) },
-        { Axis::Y, Vector(0,1,0) },
-        { Axis::Z, Vector(0,0,1) }
+        {Axis::X, Vector(1, 0, 0)},
+        {Axis::Y, Vector(0, 1, 0)},
+        {Axis::Z, Vector(0, 0, 1)}
     };
 
     hoveredAxis = Axis::None;
     float best = pickRadius;
 
-    for (auto& a : axes)
-    {
+    for (auto &a: axes) {
         float d = distanceRayToLine(
             ray,
             position,
             a.dir * scale);
 
-        if (d < best)
-        {
+        if (d < best) {
             best = d;
             hoveredAxis = a.axis;
         }
@@ -76,82 +72,94 @@ bool TransformGizmo::isHoveringAxis(const Camera & cam, double mx, double my)  {
     return hoveredAxis != Axis::None;
 }
 
-void TransformGizmo::beginDrag(const Camera & cam, double mx, double my) {
+void TransformGizmo::beginDrag(const Camera &cam, double mx, double my) {
     activeAxis = hoveredAxis;
     isDragging = true;
 
     dragStartWorld = intersectDragPlane(cam, mx, my);
-    gizmoStartPos  = position;
+    gizmoStartPos = position;
+    dragStartMouseScreen = Eigen::Vector2f(mx, my);
 }
 
-void TransformGizmo::updateDrag(const Camera & cam, double mx, double my) {
+void TransformGizmo::updateDrag(const Camera &cam, double mx, double my) {
     if (!isDragging || activeAxis == Axis::None)
         return;
 
     Vector current = intersectDragPlane(cam, mx, my);
-    Vector delta   = current - dragStartWorld;
+    Vector delta = current - dragStartWorld;
 
     Vector axisDir =
-        (activeAxis == Axis::X) ? Vector(1,0,0) :
-        (activeAxis == Axis::Y) ? Vector(0,1,0) :
-                                  Vector(0,0,1);
+            (activeAxis == Axis::X) ? Vector(1, 0, 0) : (activeAxis == Axis::Y) ? Vector(0, 1, 0) : Vector(0, 0, 1);
 
     float movement = delta.dot(axisDir);
     position = gizmoStartPos + axisDir * movement;
 }
 
-static bool intersectRayPlane(
-    const Ray &ray,
+static float rayPlaneIntersection(
+    const Vector &rayOrigin,
+    const Vector &rayDir,
     const Vector &planePoint,
-    const Vector &planeNormal,
-    Vector &outPos) {
-    float denom = planeNormal.dot(ray.direction);
+    const Vector &planeNormal) {
+    float denom = planeNormal.dot(rayDir);
     if (fabs(denom) < 1e-6f)
-        return false;
+        return FLT_MAX;
 
-    float t = planeNormal.dot(planePoint - ray.origin) / denom;
-    if (t < 0.0f)
-        return false;
-
-    outPos = ray.origin + ray.direction * t;
-    return true;
+    float t = planeNormal.dot(planePoint - rayOrigin) / denom;
+    return t;
 }
 
 void TransformGizmo::endDrag() {
-    isDragging  = false;
-    activeAxis  = Axis::None;
+    isDragging = false;
+    activeAxis = Axis::None;
+}
+
+Eigen::Vector2f TransformGizmo::projectAxisToScreen(
+    const Camera &cam,
+    Axis axis) const {
+    Vector axisDir =
+            (axis == Axis::X) ? Vector(1, 0, 0) : (axis == Axis::Y) ? Vector(0, 1, 0) : Vector(0, 0, 1);
+
+    Vector p0 = cam.worldToScreen(position);
+    Vector p1 = cam.worldToScreen(position + axisDir);
+
+    Eigen::Vector2f dir = Eigen::Vector2f(p1.X - p0.X, p1.Y - p0.Y);
+    return dir.normalized();
 }
 
 Vector TransformGizmo::intersectDragPlane(
-    const Camera& cam, double mx, double my) const
-{
+    const Camera &cam, double mx, double my) const {
     Ray ray = cam.screenPosToRay(mx, my);
 
     Vector axisDir =
-        (activeAxis == Axis::X) ? Vector(1,0,0) :
-        (activeAxis == Axis::Y) ? Vector(0,1,0) :
-                                  Vector(0,0,1);
+            (activeAxis == Axis::X) ? Vector(1, 0, 0) : (activeAxis == Axis::Y) ? Vector(0, 1, 0) : Vector(0, 0, 1);
 
-    Vector planeNormal =
-        axisDir.cross(cam.target()).cross(axisDir).normalize();
+    axisDir.normalize();
 
-    Vector outPos;
-    if (intersectRayPlane(
-        ray,
+    // Choose a reference direction that is NOT parallel to the axis
+    Vector ref = cam.forward();
+    if (fabs(ref.dot(axisDir)) > 0.95f) {
+        ref = cam.right(); // fallback
+    }
+
+    // Build a stable plane normal
+    Vector planeNormal = axisDir.cross(ref).cross(axisDir).normalize();
+
+    float t = rayPlaneIntersection(
+        ray.origin,
+        ray.direction,
         position,
-        planeNormal,
-        outPos)) return outPos;
-    return Vector(0,0,0);
+        planeNormal);
 
+    return ray.origin + ray.direction * t;
 }
 
-void TransformGizmo::drawLine(const Vector &a, const Vector &b,const Camera &cam, const float thickness) {
+void TransformGizmo::drawLine(const Vector &a, const Vector &b, const Camera &cam, const float thickness) {
     Vector dir = (b - a).normalize();
     Vector camDir = cam.getDirection().normalize();
     Vector right = dir.cross(camDir).normalize();
 
     float worldThickness =
-        computeWorldScaleForScreenSize(a, cam, thickness);
+            computeWorldScaleForScreenSize(a, cam, thickness);
 
     Vector offset = right * (worldThickness * 0.5f);
 
@@ -178,13 +186,10 @@ float TransformGizmo::computeWorldScaleForScreenSize(
     const Camera &cam,
     float desiredPixels) const {
     // Project gizmo origin
-    Vector screenPos = cam.worldToScreen(worldPos, cam);
+    Vector screenPos = cam.worldToScreen(worldPos);
 
     // Offset 1 world unit in X
-    Vector screenPosOffset = cam.worldToScreen(
-        worldPos + Vector(1, 0, 0),
-        cam
-    );
+    Vector screenPosOffset = cam.worldToScreen(worldPos + Vector(1, 0, 0));
 
     float pixelsPerWorldUnit =
             (screenPosOffset - screenPos).length();
@@ -196,10 +201,9 @@ float TransformGizmo::computeWorldScaleForScreenSize(
 }
 
 float TransformGizmo::distanceRayToLine(
-    const Ray& ray,
-    const Vector& lineOrigin,
-    const Vector& lineDir)
-{
+    const Ray &ray,
+    const Vector &lineOrigin,
+    const Vector &lineDir) {
     Vector w0 = ray.origin - lineOrigin;
 
     float a = ray.direction.dot(ray.direction);
@@ -215,46 +219,8 @@ float TransformGizmo::distanceRayToLine(
     float sc = (b * e - c * d) / denom;
     float tc = (a * e - b * d) / denom;
 
-    Vector pRay  = ray.origin + ray.direction * sc;
+    Vector pRay = ray.origin + ray.direction * sc;
     Vector pLine = lineOrigin + lineDir * tc;
 
     return (pRay - pLine).length();
 }
-//
-// Axis TransformGizmo::pickAxis(const Ray& ray, float scale,const Camera &cam)
-// {
-//     const float pickRadius =
-//         computeWorldScaleForScreenSize(position, cam, 6.0f);
-//
-//     struct AxisTest
-//     {
-//         Axis axis;
-//         Vector dir;
-//     };
-//
-//     AxisTest axes[] = {
-//         { Axis::X, Vector(1,0,0) },
-//         { Axis::Y, Vector(0,1,0) },
-//         { Axis::Z, Vector(0,0,1) }
-//     };
-//
-//     Axis best = Axis::None;
-//     float bestDist = pickRadius;
-//
-//     for (auto& a : axes)
-//     {
-//         float d = distanceRayToLine(
-//             ray,
-//             position,
-//             a.dir * scale);
-//
-//         if (d < bestDist)
-//         {
-//             bestDist = d;
-//             best = a.axis;
-//         }
-//     }
-//     std::cout << "Picked axis: " << static_cast<int>(best) << std::endl;
-//     return best;
-// }
-
