@@ -81,9 +81,11 @@ void TransformGizmo::beginDrag(const Camera &cam, double mx, double my) {
     dragStartMouseScreen = Eigen::Vector2f(mx, my);
 }
 
-void TransformGizmo::updateDrag(const Camera &cam, double mx, double my) {
+Vector TransformGizmo::updateDrag(const Camera &cam, double mx, double my) {
+    Vector posDelta = Vector(0,0,0);
+    Vector newPos;
     if (!isDragging || activeAxis == Axis::None)
-        return;
+        return posDelta;
 
     Vector current = intersectDragPlane(cam, mx, my);
     Vector delta = current - dragStartWorld;
@@ -92,7 +94,10 @@ void TransformGizmo::updateDrag(const Camera &cam, double mx, double my) {
             (activeAxis == Axis::X) ? Vector(1, 0, 0) : (activeAxis == Axis::Y) ? Vector(0, 1, 0) : Vector(0, 0, 1);
 
     float movement = delta.dot(axisDir);
-    position = gizmoStartPos + axisDir * movement;
+    newPos = gizmoStartPos + axisDir * movement;
+    posDelta = newPos - position;
+    position = newPos;
+    return position;
 }
 
 static float rayPlaneIntersection(

@@ -38,6 +38,9 @@ public:
     typedef std::list<BaseModel*> ModelList;
     Application(GLFWwindow* pWin);
     void start();
+
+    void updateAndDeformModel(Vector delta);
+
     void update(float deltaTime);
 
     void draw();

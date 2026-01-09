@@ -27,7 +27,7 @@ public:
     void draw(const Camera& cam) ;
     bool isHoveringAxis(const Camera& cam, double mx, double my) ;
     void beginDrag(const Camera& cam, double mx, double my);
-    void updateDrag(const Camera& cam, double mx, double my);
+    Vector updateDrag(const Camera& cam, double mx, double my);
     void endDrag();
     Eigen::Vector2f projectAxisToScreen(
         const Camera& cam,

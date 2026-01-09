@@ -58,43 +58,6 @@ Application::Application(GLFWwindow *pWin)
     pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
-
-    Cam.clickModel = [this](const Ray &r) {
-        if (Models.size() < 2) return;
-
-        auto it = Models.begin();
-        std::advance(it, 1);
-        BaseModel *baseModel = *it;
-        EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(baseModel);
-        if (!model) return;
-
-        if (!m_HasSelectedVertex) {
-            int idx;
-            Vector pos;
-            if (model->pickVertex(r, 0.2f, idx, pos)) {
-                model->clearSelection();
-                model->selectVertex(idx);
-
-                m_SelectedVertexIndex = idx;
-                m_SelectedVertexPos = pos;
-                m_HasSelectedVertex = true;
-
-                model->updateMesh();
-            }
-        } else {
-            Vector camDir = Cam.target() - Cam.position();
-            camDir.normalize();
-
-            Vector targetPos;
-            if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
-                model->deformWithARAP(m_SelectedVertexIndex, targetPos);
-                m_SelectedVertexPos = targetPos;
-            }
-
-            m_HasSelectedVertex = false;
-            m_SelectedVertexIndex = -1;
-        }
-    };
 }
 
 void Application::start() {
@@ -111,6 +74,7 @@ void Application::start() {
     uiManager = new UIManager();
     uiManager->setAppListener(this);
 }
+
 
 void Application::update(float deltaTime) {
     time += deltaTime;
@@ -129,42 +93,36 @@ void Application::update(float deltaTime) {
     // LEFT PRESS
     if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE) {
         // 1️⃣ First: check gizmo
-        if (gizmo.isHoveringAxis(Cam, mx, my))
-        {
+        if (gizmo.isHoveringAxis(Cam, mx, my)) {
             leftDragOwner = DragOwner::Gizmo;
             gizmo.beginDrag(Cam, mx, my);
-        }
-        else
-        {
+        } else {
             // 2️⃣ Otherwise: selection box
             leftDragOwner = DragOwner::SelectionBox;
-
         }
         LeftDragBoxStart = mousePos;
-        LeftDragBoxEnd   = mousePos;
-        isLeftDragging   = false;
+        LeftDragBoxEnd = mousePos;
+        isLeftDragging = false;
         isLeftSelecting = true;
     }
 
     // LEFT HELD
     if (currentLeftState == GLFW_PRESS && isLeftSelecting) {
         LeftDragBoxEnd = mousePos; //always check for drag state
-        if (!isLeftDragging)
-        {
-            ImVec2 delta = ImVec2( LeftDragBoxEnd.x - LeftDragBoxStart.x, LeftDragBoxEnd.y - LeftDragBoxStart.y );
+        if (!isLeftDragging) {
+            ImVec2 delta = ImVec2(LeftDragBoxEnd.x - LeftDragBoxStart.x, LeftDragBoxEnd.y - LeftDragBoxStart.y);
             if (delta.x * delta.x + delta.y * delta.y >
-                DRAG_THRESHOLD * DRAG_THRESHOLD)
-            {
+                DRAG_THRESHOLD * DRAG_THRESHOLD) {
                 isLeftDragging = true;
             }
         }
-        if (isLeftDragging){
-            switch (leftDragOwner)
-            {
-                case DragOwner::Gizmo:
-                    gizmo.updateDrag(Cam, mx, my);
+        if (isLeftDragging) {
+            switch (leftDragOwner) {
+                case DragOwner::Gizmo: {
+                    Vector delta = gizmo.updateDrag(Cam, mx, my);
+                    updateAndDeformModel(delta);
                     break;
-
+                }
                 case DragOwner::SelectionBox:
                     break;
 
@@ -175,8 +133,7 @@ void Application::update(float deltaTime) {
     }
     // LEFT RELEASE
     if (lastLeftState == GLFW_PRESS && currentLeftState == GLFW_RELEASE) {
-        switch (leftDragOwner)
-        {
+        switch (leftDragOwner) {
             case DragOwner::Gizmo:
                 gizmo.endDrag();
                 break;
@@ -186,13 +143,13 @@ void Application::update(float deltaTime) {
                     performBoxSelection();
                 else
                     //performClickSelection(mousePos);
-                break;
+                    break;
 
             default:
                 break;
         }
 
-        leftDragOwner  = DragOwner::None;
+        leftDragOwner = DragOwner::None;
         isLeftDragging = false;
         isLeftSelecting = false;
     }
@@ -234,6 +191,18 @@ void Application::update(float deltaTime) {
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;
     lastRightState = currentRightState;
+}
+
+void Application::updateAndDeformModel(Vector targetPos) {
+    auto it = Models.begin(); //TODO only one model for now.
+    BaseModel *baseModel = *it;
+    EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(baseModel);
+
+    if (!model) return;
+    m_SelectedVertexIndex = model->getMovableIndices().front();
+    model->deformWithARAP(m_SelectedVertexIndex, targetPos);
+    m_SelectedVertexPos = targetPos;
+
 }
 
 void Application::draw() {
@@ -478,6 +447,8 @@ void Application::performBoxSelection() {
             switch (vertexSelectionMode) {
                 case MOVABLE:
                     model->setVertexMovable(selectedIndices[i]);
+                    model->selectVertex(selectedIndices[i]);
+                    //TODO only selected index influences behavior now on model side. rest is visual for now
                     break;
                 case LOCKED:
                     model->setVertexLocked(selectedIndices[i]);
@@ -491,6 +462,7 @@ void Application::performBoxSelection() {
                 case NOSELECTION:
                     break;
             }
+            model->updateMesh();
             // model->selectVertex(selectedIndices[i]);
         }
         if (!selectedIndices.empty()) {
@@ -501,7 +473,7 @@ void Application::performBoxSelection() {
             for (int idx: movable) {
                 center += model->getVertex(idx);
             }
-            center =center * (1/(float)movable.size());
+            center = center * (1 / (float) movable.size());
             gizmo.setPosition(center);
         }
         vertexSelectionMode = NOSELECTION; //reset to default
