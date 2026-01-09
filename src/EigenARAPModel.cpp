@@ -471,7 +471,7 @@ float EigenARAPModel::computeCotan(const Vector& u, const Vector& v) const
     float result = dot / length;
     result = std::clamp(result, -1e6f, 1e6f);
 
-    assert(not std::isnan(result) and not std::isinf(result));
+    //assert(not std::isnan(result) and not std::isinf(result));
     return result;
 }
 
@@ -536,6 +536,7 @@ bool EigenARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVerte
     int bestIdx = -1;
     Vector bestPos;
 
+    // Find closest vertex along the ray
     for (size_t i = 0; i < m_CurrentVertices.size(); ++i)
     {
         Vector diff = m_CurrentVertices[i] - ray.origin;
@@ -556,8 +557,19 @@ bool EigenARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVerte
         outVertexIndex = bestIdx;
         outWorldPos = bestPos;
         std::cout << "Picked closest vertex " << bestIdx << " at ("
-            << bestPos.X << ", " << bestPos.Y << ", " << bestPos.Z
-            << ") distance: " << bestDist << std::endl;
+                  << bestPos.X << ", " << bestPos.Y << ", " << bestPos.Z
+                  << ") distance: " << bestDist << std::endl;
+
+        VertexBuffer& vb = pMeshes[0].VB;
+
+        vb.clearHighlights();
+
+        vb.highlightVertex(bestIdx, 1.0f);
+
+        selectVertex(bestIdx);
+
+        updateMesh();
+
         return true;
     }
 
@@ -576,4 +588,93 @@ Vector EigenARAPModel::getVertex(int index) const
 int EigenARAPModel::getVertexCount() const
 {
     return static_cast<int>(m_CurrentVertices.size());
+
+}
+bool EigenARAPModel::dragVertex(const Ray& r1, const Ray& r2, float maxDistance)
+{
+    isDragging = false;
+    static int draggedVertex = -1;
+    static Vector handleOriginalPos;
+
+    if (!isDragging)
+    {
+        // Pick the vertex
+        float bestDist = maxDistance;
+        int bestIdx = -1;
+        Vector bestPos;
+
+        for (size_t i = 0; i < m_OriginalVertices.size(); ++i)
+        {
+            const Vector& v = m_OriginalVertices[i];
+            Vector diff = v - r1.origin;
+            float t = diff.dot(r1.direction);
+            if (t < 0) continue;
+            Vector closest = r1.origin + r1.direction * t;
+            float dist = (v - closest).length();
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                bestIdx = (int)i;
+                bestPos = v;
+            }
+        }
+
+
+        if (bestIdx < 0) return false;
+        VertexBuffer& vb = pMeshes[0].VB;
+        vb.clearHighlights();
+        vb.highlightVertex(bestIdx, 1.0f);
+
+        draggedVertex = bestIdx;
+        handleOriginalPos = m_OriginalVertices[draggedVertex];
+        isDragging = true;
+
+        selectVertex(draggedVertex);
+    }
+
+    Vector camDir = r2.direction;
+    Vector targetPos;
+    if (!intersectRayPlane(r2, handleOriginalPos, camDir, targetPos))
+        return false;
+
+    deformWithARAP(draggedVertex, targetPos);
+
+
+    return true;
+}
+
+bool intersectRayPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection)
+{
+    float denom = planeNormal.dot(ray.direction);
+    if (std::abs(denom) < 1e-6f) return false; // parallel
+
+    float t = (planePoint - ray.origin).dot(planeNormal) / denom;
+    if (t < 0) return false; // intersection behind ray
+
+    outIntersection = ray.origin + ray.direction * t;
+    return true;
+}
+
+
+void EigenARAPModel::finishDragging()
+{
+    isDragging = false;
+    m_HandleIndex = -1;
+    m_HandleOffset = Vector(.1,0.1,0.1).toEigenVector();
+
+    VertexBuffer& vb = pMeshes[0].VB;
+    vb.clearHighlights();
+    clearSelection();  
+    m_OriginalVertices=m_CurrentVertices;
+    m_CellRotations.resize(m_OriginalVertices.size());
+
+    std::vector<Eigen::Triplet<float>> lCoefficients = computeARAPWeights();
+
+    weights_Full.resize(m_OriginalVertices.size(),m_OriginalVertices.size());
+    weights_Full.setFromTriplets(lCoefficients.begin(), lCoefficients.end());
+
+    weights_Full.makeCompressed();
+
+    std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
+
 }

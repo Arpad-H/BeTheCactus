@@ -2,19 +2,6 @@
 #define _USE_MATH_DEFINES
 #include <math.h>
 
-Ray Camera::screenPosToRay(double mx, double my) const {
-    float x = (2.0f * mx) / WindowWidth - 1.0f;
-    float y = 1.0f - (2.0f * my) / WindowHeight;
-
-    Engine::Matrix invVP = (m_ProjMatrix * m_ViewMatrix).invert();
-
-    Vector nearPoint = invVP * Vector(x, y, -1.0f);
-    Vector farPoint = invVP * Vector(x, y, 1.0f);
-
-    Vector dir = farPoint - nearPoint;
-    dir.normalize();
-    return {nearPoint, dir};
-}
 
 Camera::Camera(GLFWwindow *pWin) : m_Position(0.0f, 5.0f, 10.0f), m_Target(0.0f, 5.0f, 0.0f), m_Up(0.0f, 1.0f, 0.0f),
                                    m_LastMouseX(-1), m_LastMouseY(-1), m_Panning(0, 0, 0), m_Zoom(0, 0, 0),
@@ -66,40 +53,59 @@ void Camera::setUp(const Vector &Up) {
     m_Up = Up;
 }
 
-void Camera::mouseInput(int x, int y, int Button, int State) {
-    static bool leftPressed = false;
+void Camera::mouseInput(int x, int y, int Button, int State)
+{
+    if (m_LastMouseX == -1) m_LastMouseX = x;
+    if (m_LastMouseY == -1) m_LastMouseY = y;
 
-    if (State == GLFW_PRESS) {
-        if (m_LastMouseX == -1) m_LastMouseX = x;
-        if (m_LastMouseY == -1) m_LastMouseY = y;
+    Ray currentRay = screenPosToRay((double)x, (double)y);
 
-        if (Button == GLFW_MOUSE_BUTTON_LEFT) {
-            //rotate((float)x, (float)y );
-            if (!leftPressed && clickModel) {
+    if (State == GLFW_PRESS)
+    {
+        if (Button == GLFW_MOUSE_BUTTON_LEFT)
+        {
+            if (!leftPressed)
+            {
+                startRay = currentRay;
                 leftPressed = true;
-                Ray r = screenPosToRay((double) x, (double) y);
-                clickModel(r); //TODO this used to select the vertex to be moved but now input is only on draging
             }
-        } else if (Button == GLFW_MOUSE_BUTTON_RIGHT) {
-            //pan( (float)(m_LastMouseX-x)*0.01f, (float)(m_LastMouseY-y)*0.01f );
-            rotate((float) x, (float) y);
-        } else if (Button == GLFW_MOUSE_BUTTON_MIDDLE) {
-            zoom((float) (m_LastMouseY - y) * 0.01f);
+            else
+            {
+                dragModel(startRay, currentRay);
+            }
         }
-    } else if (State == GLFW_RELEASE) {
-        if (Button == GLFW_MOUSE_BUTTON_LEFT) {
+        else if (Button == GLFW_MOUSE_BUTTON_RIGHT)
+        {
+            float dx = (float)(x - m_LastMouseX);
+            float dy = (float)(y - m_LastMouseY);
+
+            rotate(dx, dy);
+        }
+        else if (Button == GLFW_MOUSE_BUTTON_MIDDLE)
+        {
+            zoom((float)(m_LastMouseY - y) * 0.01f);
+        }
+    }
+    else if (State == GLFW_RELEASE)
+    {
+        if (Button == GLFW_MOUSE_BUTTON_LEFT && leftPressed)
+        {
+            finishDraggingModel();
             leftPressed = false;
         }
-    } else {
-        m_Position += m_Panning + m_Zoom + m_Rotation;
-        m_Target += m_Panning;
-        m_Panning = Vector(0, 0, 0);
-        m_Zoom = Vector(0, 0, 0);
-        m_Rotation = Vector(0, 0, 0);
-        m_LastMouseX = -1;
-        m_LastMouseY = -1;
+
+        if (Button == GLFW_MOUSE_BUTTON_RIGHT)
+        {
+            m_LastMouseX = -1;
+            m_LastMouseY = -1;
+        }
     }
+
+    // update last mouse position AFTER handling input
+    m_LastMouseX = x;
+    m_LastMouseY = y;
 }
+
 
 void Camera::pan(float dx, float dy) {
     // calculate panning-plane
@@ -125,39 +131,27 @@ void Camera::zoom(float dz) {
     m_Zoom = aDir * dz;
 }
 
-void Camera::rotate(float x, float y) {
-    Vector po = getVSpherePos((float) m_LastMouseX, (float) m_LastMouseY);
-    Vector pn = getVSpherePos(x, y);
+void Camera::rotate(float dx, float dy)
+{
+    const float sensitivity = 0.005f;
 
-    if ((po - pn).lengthSquared() < 0.0001f)
-        return;
+    float yaw   = dx * sensitivity;
+    float pitch = dy * sensitivity;
 
-    float cosangle = po.dot(pn);
-    if (cosangle > 1.0f) cosangle = 1.0f;
-    if (cosangle < -1.0f) cosangle = -1.0f;
+    Vector forward = m_Target - m_Position;
+    forward.normalize();
 
-    const float angle = acos(cosangle);
-    Vector RotAxis = pn.cross(po);
-    RotAxis.normalize();
+    Vector right = forward.cross(m_Up);
+    right.normalize();
 
+    Vector yawed = rotateAxisAngle(forward, m_Up, -yaw);
 
-    //Vector Diff = m_Position-m_Target;
-    Vector Diff(0, 0, (m_Position - m_Target).length());
+    Vector pitched = rotateAxisAngle(yawed, right, -pitch);
 
-    Vector RotDiff = rotateAxisAngle(Diff, RotAxis, angle);
+    pitched.normalize();
 
-    Vector cdir = m_Target - m_Position;
-    cdir.normalize();
-    Vector cup = m_Up;
-    Vector cright = cdir.cross(cup);
-    cright.normalize();
-    cup = cright.cross(cdir);
-
-    Vector RotDiffW;
-    RotDiffW.X = cright.X * RotDiff.X + cup.X * RotDiff.Y + -cdir.X * RotDiff.Z;
-    RotDiffW.Y = cright.Y * RotDiff.X + cup.Y * RotDiff.Y + -cdir.Y * RotDiff.Z;
-    RotDiffW.Z = cright.Z * RotDiff.X + cup.Z * RotDiff.Y + -cdir.Z * RotDiff.Z;
-    m_Rotation = RotDiffW - (m_Position - m_Target);
+    float dist = (m_Position - m_Target).length();
+    m_Position = m_Target - pitched * dist;
 }
 
 Vector Camera::rotateAxisAngle(Vector v, Vector n, float a) {

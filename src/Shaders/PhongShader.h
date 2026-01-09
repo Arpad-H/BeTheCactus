@@ -36,6 +36,8 @@ public:
     void diffuseTexture(const Texture* pTex);
     void lightPos(const Vector& pos);
     void lightColor(const Color& c);
+    void highlightColor(const Color& c);
+    void highlightStrength(float s);
     //getter
     const Color& diffuseColor() const { return DiffuseColor; }
     const Color& ambientColor() const { return AmbientColor; }
@@ -56,6 +58,11 @@ private:
     Vector LightPos;
     Color LightColor;
     const Texture* DiffuseTexture;
+
+    Color HighlightColor;
+    float HighlightStrength;
+    GLint HighlightColorLoc;
+    GLint HighlightStrengthLoc;
 
     GLint DiffuseColorLoc;
     GLint SpecularColorLoc;

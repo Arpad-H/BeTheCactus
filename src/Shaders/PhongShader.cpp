@@ -9,52 +9,59 @@
 
 const char* VertexShaderCode =
 "#version 400\n"
-"layout(location=0) in vec4 VertexPos;"
-"layout(location=1) in vec4 VertexNormal;"
-"layout(location=2) in vec2 VertexTexcoord;"
-"out vec3 Position;"
-"out vec3 Normal;"
-"out vec2 Texcoord;"
-"uniform mat4 ModelMat;"
-"uniform mat4 ModelViewProjMat;"
-"void main()"
-"{"
-"    Position = (ModelMat * VertexPos).xyz;"
-"    Normal =  (ModelMat * VertexNormal).xyz;"
-"    Texcoord = VertexTexcoord;"
-"    gl_Position = ModelViewProjMat * VertexPos;"
+"layout(location=0) in vec4 VertexPos;\n"
+"layout(location=1) in vec4 VertexNormal;\n"
+"layout(location=2) in vec2 VertexTexcoord;\n"
+"layout(location=3) in float Selected;\n"
+"out vec3 Position;\n"
+"out vec3 Normal;\n"
+"out vec2 Texcoord;\n"
+"out float vSelected;\n"
+"uniform mat4 ModelMat;\n"
+"uniform mat4 ModelViewProjMat;\n"
+"void main()\n"
+"{\n"
+"    Position  = (ModelMat * VertexPos).xyz;\n"
+"    Normal    = normalize((ModelMat * VertexNormal).xyz);\n"
+"    Texcoord  = VertexTexcoord;\n"
+"    vSelected = Selected;\n"
+"    gl_Position = ModelViewProjMat * VertexPos;\n"
 "}";
 
 
 const char* FragmentShaderCode =
 "#version 400\n"
-"uniform vec3 EyePos;"
-"uniform vec3 LightPos;"
-"uniform vec3 LightColor;"
-"uniform vec3 DiffuseColor;"
-"uniform vec3 SpecularColor;"
-"uniform vec3 AmbientColor;"
-"uniform float SpecularExp;"
-"uniform sampler2D DiffuseTexture;"
-"in vec3 Position;"
-"in vec3 Normal;"
-"in vec2 Texcoord;"
-"out vec4 FragColor;"
-"float sat( in float a)"
-"{"
-"    return clamp(a, 0.0, 1.0);"
-"}"
-"void main()"
-"{"
-"    vec4 DiffTex = texture( DiffuseTexture, Texcoord);"
-"    if(DiffTex.a <0.3f) discard;"
-"    vec3 N = normalize(Normal);"
-"    vec3 L = normalize(LightPos-Position);"
-"    vec3 E = normalize(EyePos-Position);"
-"    vec3 R = reflect(-L,N);"
-"    vec3 DiffuseComponent = LightColor * DiffuseColor * sat(dot(N,L));"
-"    vec3 SpecularComponent = LightColor * SpecularColor * pow( sat(dot(R,E)), SpecularExp);"
-"    FragColor = vec4((DiffuseComponent + AmbientColor)*DiffTex.rgb + SpecularComponent ,DiffTex.a);"
+"uniform vec3 EyePos;\n"
+"uniform vec3 LightPos;\n"
+"uniform vec3 LightColor;\n"
+"uniform vec3 DiffuseColor;\n"
+"uniform vec3 SpecularColor;\n"
+"uniform vec3 AmbientColor;\n"
+"uniform float SpecularExp;\n"
+"uniform sampler2D DiffuseTexture;\n"
+"uniform vec3 HighlightColor;\n"
+"uniform float HighlightStrength;\n"
+"in vec3 Position;\n"
+"in vec3 Normal;\n"
+"in vec2 Texcoord;\n"
+"in float vSelected;\n"
+"out vec4 FragColor;\n"
+"float sat(float a)\n"
+"{ return clamp(a, 0.0, 1.0); }\n"
+"void main()\n"
+"{\n"
+"    vec4 DiffTex = texture(DiffuseTexture, Texcoord);\n"
+"    if (DiffTex.a < 0.3) discard;\n"
+"    vec3 N = normalize(Normal);\n"
+"    vec3 L = normalize(LightPos - Position);\n"
+"    vec3 E = normalize(EyePos - Position);\n"
+"    vec3 R = reflect(-L, N);\n"
+"    vec3 diffuse  = LightColor * DiffuseColor * sat(dot(N, L));\n"
+"    vec3 specular = LightColor * SpecularColor * pow(sat(dot(R, E)), SpecularExp);\n"
+"    vec3 phong = (diffuse + AmbientColor) * DiffTex.rgb + specular;\n"
+"    float h = vSelected * HighlightStrength;\n"
+"    vec3 finalColor = mix(phong, HighlightColor, h);\n"
+"    FragColor = vec4(finalColor, DiffTex.a);\n"
 "}";
 
 PhongShader::PhongShader(bool LoadStaticShaderCode) :
@@ -65,7 +72,9 @@ PhongShader::PhongShader(bool LoadStaticShaderCode) :
     LightPos(20.0f, 20.0f, 20.0f),
     LightColor(1, 1, 1),
     DiffuseTexture(Texture::defaultTex()),
-    UpdateState(0xFFFFFFFF)
+    UpdateState(0xFFFFFFFF),
+    HighlightColor(1.0f, 1.0f, 0.0f),
+    HighlightStrength(1.0f)
 {
     if (!LoadStaticShaderCode)
         return;
@@ -84,6 +93,13 @@ void PhongShader::assignLocations()
     EyePosLoc = glGetUniformLocation(ShaderProgram, "EyePos");
     ModelMatLoc = glGetUniformLocation(ShaderProgram, "ModelMat");
     ModelViewProjLoc = glGetUniformLocation(ShaderProgram, "ModelViewProjMat");
+    HighlightColorLoc =
+        glGetUniformLocation(ShaderProgram, "HighlightColor");
+    HighlightStrengthLoc =
+        glGetUniformLocation(ShaderProgram, "HighlightStrength");
+
+    assert(HighlightColorLoc >= 0);
+    assert(HighlightStrengthLoc >= 0);
 }
 void PhongShader::activate(const BaseCamera& Cam) const
 {
@@ -117,6 +133,14 @@ void PhongShader::activate(const BaseCamera& Cam) const
     glUniform3f(EyePosLoc, EyePos.X, EyePos.Y, EyePos.Z);
 
     UpdateState = 0x0;
+
+    glUniform3f(
+        HighlightColorLoc,
+        HighlightColor.R,
+        HighlightColor.G,
+        HighlightColor.B
+    );
+    glUniform1f(HighlightStrengthLoc, HighlightStrength);
 }
 void PhongShader::diffuseColor(const Color& c)
 {
@@ -160,4 +184,14 @@ void PhongShader::diffuseTexture(const Texture* pTex)
         DiffuseTexture = Texture::defaultTex();
 
     UpdateState |= DIFF_TEX_CHANGED;
+}
+
+void PhongShader::highlightColor(const Color& c)
+{
+    HighlightColor = c;
+}
+
+void PhongShader::highlightStrength(float s)
+{
+    HighlightStrength = std::clamp(s, 0.0f, 1.0f);
 }
