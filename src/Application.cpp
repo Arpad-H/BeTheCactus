@@ -6,7 +6,8 @@
 #include "Application.h"
 
 #include <cassert>
-#include <corecrt_math_defines.h>
+#define _USE_MATH_DEFINES
+#include <cmath>
 #include <math.h>
 #include "Matrix.h"
 #include "LinePlaneModel.h"
@@ -199,7 +200,9 @@ void Application::updateAndDeformModel(Vector targetPos) {
     EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(baseModel);
 
     if (!model) return;
-    m_SelectedVertexIndex = model->getMovableIndices().front();
+    const std::vector<int>& movable = model->getMovableIndices();
+    if (movable.empty()) return;
+    m_SelectedVertexIndex = movable.front();
     model->deformWithARAP(m_SelectedVertexIndex, targetPos);
     m_SelectedVertexPos = targetPos;
 
