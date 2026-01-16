@@ -23,3 +23,5 @@ When left clicking on (or close to a vertex), you can select it and by clicking 
 Pressing 'r' clears the state and moves everything back to the original position.
 
 There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation and saves two output frames. The graphical interface is disabled in this mode.
+
+You can further add a ```--no-gt``` flag to compute execution time, volume preservation, isometric error (change in edge length) and conformal error (angle preservation) between the gt mesh and the deformed mesh.

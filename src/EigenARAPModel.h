@@ -45,6 +45,18 @@ public:
     bool isFixed(int index) const;
 
     Eigen::MatrixXf& getVertexPositions();
+    int getTriangleCount() const { 
+        return (int)m_CleanIndices.size() / 3; 
+    }
+
+    struct Triangle { int x, y, z; };
+    Triangle getTriangle(int index) const {
+        return { 
+            (int)m_CleanIndices[index * 3], 
+            (int)m_CleanIndices[index * 3 + 1], 
+            (int)m_CleanIndices[index * 3 + 2] 
+        };
+    }
 
 private:
     void initializeARAP();

@@ -32,7 +32,15 @@ public:
     void deformWithARAP(int handleIndex, const Vector& handleTarget);
     std::vector<int> m_vertexMapToARAP;   
     std::vector<int> m_vertexMapFromARAP; 
+    int getTriangleCount() const { return (int)m_F.rows(); }
+    
+    struct Triangle { int x, y, z; };
+    Triangle getTriangle(int index) const {
+        return { m_F(index, 0), m_F(index, 1), m_F(index, 2) };
+    }
 
+    const Eigen::MatrixXd& getV() const { return m_V; }
+    const Eigen::MatrixXi& getF() const { return m_F; }
 
 private:
     void initializeARAP();
@@ -44,13 +52,13 @@ private:
     std::vector<Vector> m_OriginalVertices;
     std::vector<int> m_SelectedIndices;
     std::vector<int> m_FixedIndices;
+    std::unique_ptr<igl::ARAPData> m_arapData; 
+    bool            m_arapPrecomputed = false;
     Eigen::MatrixXd m_V;   // original positions (n x 3)
     Eigen::MatrixXd m_U;   // deformed positions (n x 3)
     Eigen::MatrixXi m_F;   // faces (m x 3)
     Eigen::VectorXi m_b;   // constrained vertex indices
     Eigen::MatrixXd m_bc;  // target positions for constraints (|b| x 3)
-    std::unique_ptr<igl::ARAPData> m_arapData; 
-    bool            m_arapPrecomputed = false;
 };
 
 #endif

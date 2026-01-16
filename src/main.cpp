@@ -64,12 +64,72 @@ void saveScreenshot(const char* filename, int width, int height) {
     delete[] pixels;
 }
 
-void runEvaluation(GLFWwindow* window) {
+template<typename T>
+double calculateMeshVolume(T& model) {
+    double totalVolume = 0.0;
+    int faceCount = model.getTriangleCount(); 
+    for (int i = 0; i < faceCount; ++i) {
+        auto face = model.getTriangle(i); 
+        Vector v0 = model.getVertex(face.x);
+        Vector v1 = model.getVertex(face.y);
+        Vector v2 = model.getVertex(face.z);
+        totalVolume += (v0.X * (v1.Y * v2.Z - v1.Z * v2.Y) -
+                        v0.Y * (v1.X * v2.Z - v1.Z * v2.X) +
+                        v0.Z * (v1.X * v2.Y - v1.Y * v2.X)) / 6.0;
+    }
+    return std::abs(totalVolume);
+}
+
+template<typename T, typename R>
+double calculateIsometricDistortion(T& current, R& reference) {
+    double totalDistortion = 0.0;
+    int edgeCount = 0;
+    for (int i = 0; i < current.getTriangleCount(); ++i) {
+        auto f = current.getTriangle(i);
+        int indices[3][2] = {{f.x, f.y}, {f.y, f.z}, {f.z, f.x}};
+        for(auto& edge : indices) {
+            float l_curr = (current.getVertex(edge[0]) - current.getVertex(edge[1])).length();
+            float l_ref  = (reference.getVertex(edge[0]) - reference.getVertex(edge[1])).length();
+            totalDistortion += std::abs((l_curr / l_ref) - 1.0);
+            edgeCount++;
+        }
+    }
+    return totalDistortion / edgeCount;
+}
+
+template<typename T, typename R>
+double calculateConformalDistortion(T& current, R& reference) {
+    auto getAngle = [](Vector a, Vector b, Vector c) {
+        Vector ab = (b - a);
+        Vector ac = (c - a);
+        return std::acos(std::max(-1.0f, std::min(1.0f, (ab.dot(ac)) / (ab.length() * ac.length()))));
+    };
+
+    double totalAngleDiff = 0.0;
+    int angleCount = 0;
+    for (int i = 0; i < current.getTriangleCount(); ++i) {
+        auto f = current.getTriangle(i);
+        int idx[3] = {f.x, f.y, f.z};
+        for(int j=0; j<3; ++j) {
+            float ang_curr = getAngle(current.getVertex(idx[j]), current.getVertex(idx[(j+1)%3]), current.getVertex(idx[(j+2)%3]));
+            float ang_ref  = getAngle(reference.getVertex(idx[j]), reference.getVertex(idx[(j+1)%3]), reference.getVertex(idx[(j+2)%3]));
+            totalAngleDiff += std::abs(ang_curr - ang_ref);
+            angleCount++;
+        }
+    }
+    return totalAngleDiff * (180.0 / M_PI) / angleCount; 
+}
+
+void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     std::string modelPath = ASSET_DIRECTORY "cactus.obj";
     
-    ARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
-    SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
-    //EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    if (compare_gt) {
+        ARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    } else {
+        EigenARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    }
+    //SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
 
     int vCount = refModel.getVertexCount();
     int vCountTest = testModel.getVertexCount();
@@ -120,8 +180,21 @@ void runEvaluation(GLFWwindow* window) {
     std::cout << "Deforming handle from (" << startPos.X << "," << startPos.Y << "," << startPos.Z << ") to ("
               << targetPos.X << "," << targetPos.Y << "," << targetPos.Z << ")" << std::endl;
 
-    refModel.deformWithARAP(topVertexIdx, targetPos);
+    //refModel.deformWithARAP(topVertexIdx, targetPos);
+    auto start = std::chrono::high_resolution_clock::now();
+    
     testModel.deformWithARAP(topVertexIdx, targetPos);
+    
+    auto end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> duration = end - start;
+
+    double volRef  = calculateMeshVolume(refModel);
+    double volTest = calculateMeshVolume(testModel);
+    std::cout  << "Reference Volume: " << volRef << ", Test Volume: " << volTest << std::endl;
+    double volPreservation = (volTest / volRef) * 100.0;
+
+    double isoDist = calculateIsometricDistortion(testModel, refModel);
+    double confDist = calculateConformalDistortion(testModel, refModel);
 
     glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
 
@@ -176,6 +249,15 @@ void runEvaluation(GLFWwindow* window) {
     std::cout << "RMSE:           " << std::fixed << std::setprecision(6) << rmse << std::endl;
     std::cout << "Max Error:      " << maxError << " (at vertex " << maxErrorIdx << ")" << std::endl;
     std::cout << "Relative Error: " << relativeError << "%" << std::endl;
+
+    if (!compare_gt) {
+        std::cout << "\n--- ARAP Evaluation ---" << std::endl;
+        std::cout << "Execution Time:     " << duration.count() << " ms" << std::endl;
+        std::cout << "Volume Preservation: " << std::fixed << std::setprecision(2) << volPreservation << "%" << std::endl;
+        std::cout << "Isometric Error:     " << std::setprecision(6) << isoDist << " (avg scale drift)" << std::endl;
+        std::cout << "Conformal Error:     " << confDist << " degrees (avg angle drift)" << std::endl;
+        std::cout << "--------------------------------\n" << std::endl;
+    }
 }
 
 int main(int argc, char** argv) {
@@ -221,7 +303,11 @@ int main(int argc, char** argv) {
 
     // This triggers the evaluation mode
     if (argc > 1 && std::string(argv[1]) == "--eval") {
-        runEvaluation(window);
+        if (argc > 2 && std::string(argv[2]) == "--no-gt")   {
+            runEvaluation(window, false);
+        } else {
+            runEvaluation(window);
+        }
         glfwTerminate();
         return 0;
     }
