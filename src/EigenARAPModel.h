@@ -6,7 +6,7 @@
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
 
-bool intersectRayPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection);
+bool intersectRayWPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection);
 
 class EigenARAPModel : public Model {
 public:
@@ -53,7 +53,6 @@ public:
         return (int)m_CleanIndices.size() / 3; 
     }
 
-    struct Triangle { int x, y, z; };
     Triangle getTriangle(int index) const {
         return { 
             (int)m_CleanIndices[index * 3], 

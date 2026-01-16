@@ -27,6 +27,17 @@ public:
     void setAlpha(float alpha) { m_Alpha = alpha; }
     void setMaxIterations(int iterations) { m_MaxIterations = iterations; }
     void setLocalRelaxations(int relaxations) { m_LocalRelaxations = relaxations; }
+    int getTriangleCount() const { 
+        return (int)m_CleanIndices.size() / 3; 
+    }
+
+    Triangle getTriangle(int index) const {
+        return { 
+            (int)m_CleanIndices[index * 3], 
+            (int)m_CleanIndices[index * 3 + 1], 
+            (int)m_CleanIndices[index * 3 + 2] 
+        };
+    }
 
 private:
     struct TriangleData {

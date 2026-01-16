@@ -634,7 +634,7 @@ bool EigenARAPModel::dragVertex(const Ray& r1, const Ray& r2, float maxDistance)
 
     Vector camDir = r2.direction;
     Vector targetPos;
-    if (!intersectRayPlane(r2, handleOriginalPos, camDir, targetPos))
+    if (!intersectRayWPlane(r2, handleOriginalPos, camDir, targetPos))
         return false;
 
     deformWithARAP(draggedVertex, targetPos);
@@ -643,7 +643,7 @@ bool EigenARAPModel::dragVertex(const Ray& r1, const Ray& r2, float maxDistance)
     return true;
 }
 
-bool intersectRayPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection)
+bool intersectRayWPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection)
 {
     float denom = planeNormal.dot(ray.direction);
     if (std::abs(denom) < 1e-6f) return false; // parallel

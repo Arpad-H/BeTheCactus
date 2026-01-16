@@ -19,6 +19,7 @@
 #include <string>
 #include <cmath>
 #include <iomanip>
+#include <variant>
 
 #define ASSET_DIRECTORY "../assets/"
 
@@ -123,13 +124,16 @@ double calculateConformalDistortion(T& current, R& reference) {
 void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     std::string modelPath = ASSET_DIRECTORY "cactus.obj";
     
+    std::unique_ptr<Model> refModelPtr;
+    
     if (compare_gt) {
-        ARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
+        refModelPtr = std::make_unique<ARAPModel>(modelPath.c_str(), false, Vector(1, 1, 1));
     } else {
-        EigenARAPModel refModel(modelPath.c_str(), false, Vector(1, 1, 1));
+        refModelPtr = std::make_unique<SRARAPDeformer>(modelPath.c_str(), false, Vector(1, 1, 1));
     }
+    Model& refModel = *refModelPtr;
     //SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
-    EigenARAPModel testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
 
     int vCount = refModel.getVertexCount();
     int vCountTest = testModel.getVertexCount();

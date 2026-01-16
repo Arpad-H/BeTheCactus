@@ -34,7 +34,6 @@ public:
     std::vector<int> m_vertexMapFromARAP; 
     int getTriangleCount() const { return (int)m_F.rows(); }
     
-    struct Triangle { int x, y, z; };
     Triangle getTriangle(int index) const {
         return { m_F(index, 0), m_F(index, 1), m_F(index, 2) };
     }
