@@ -14,6 +14,7 @@
 #include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"
+#include "AEARAPModel.h"
 #include "SRARAPDeformer.h"
 #include "TransformGizmo.h"
 #include "UIManager.h"
@@ -56,7 +57,7 @@ Application::Application(GLFWwindow *pWin)
     glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
     BaseModel *pModel;
-    pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    pModel = new AEARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
 
@@ -66,7 +67,7 @@ Application::Application(GLFWwindow *pWin)
         auto it = Models.begin();
         std::advance(it, 1);
         BaseModel* baseModel = *it;
-        EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(baseModel);
+        AEARAPModel* model = dynamic_cast<AEARAPModel*>(baseModel);
         if (!model) return;
 
         if (!m_HasSelectedVertex) {
@@ -101,7 +102,7 @@ Cam.dragModel = [this](const Ray& r1, const Ray& r2)
 {
     auto it = Models.begin();
     std::advance(it, 1);
-    EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
+    AEARAPModel* model = dynamic_cast<AEARAPModel*>(*it);
     if (!model) return;
 
     model->dragVertex(r1, r2, 0.2f);
@@ -111,7 +112,7 @@ Cam.finishDraggingModel = [this]()
 {
     auto it = Models.begin();
     std::advance(it, 1);
-    EigenARAPModel* model = dynamic_cast<EigenARAPModel*>(*it);
+    AEARAPModel* model = dynamic_cast<AEARAPModel*>(*it);
     if (!model) return;
 
     model->finishDragging();
@@ -254,7 +255,7 @@ void Application::update(float deltaTime) {
 void Application::updateAndDeformModel(Vector targetPos) {
     auto it = Models.begin(); //TODO only one model for now.
     BaseModel *baseModel = *it;
-    EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(baseModel);
+    AEARAPModel *model = dynamic_cast<AEARAPModel *>(baseModel);
 
     if (!model) return;
     const std::vector<int>& movable = model->getMovableIndices();
@@ -311,7 +312,7 @@ void Application::draw() {
     // Pass 2: Draw Selected/Handles
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
         //TODO we only use one model so the iteration when drawing is unnecesary
-        auto *model = dynamic_cast<EigenARAPModel *>(*Models.begin());
+        auto *model = dynamic_cast<AEARAPModel *>(*Models.begin());
         const std::vector<int> &movable = model->getMovableIndices();
         if (!movable.empty()) {
             glDisable(GL_DEPTH_TEST); // Make handles visible through the mesh (optional)
@@ -471,7 +472,7 @@ void Application::performBoxSelection() {
     float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
 
     for (auto *baseModel: Models) {
-        auto *model = dynamic_cast<EigenARAPModel *>(baseModel);
+        auto *model = dynamic_cast<AEARAPModel *>(baseModel);
         if (!model) continue;
 
         // 2. Get the full transformation matrix as an Eigen::Matrix4f

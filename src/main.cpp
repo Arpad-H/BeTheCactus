@@ -118,7 +118,7 @@ double calculateConformalDistortion(T& current, R& reference) {
             angleCount++;
         }
     }
-    return totalAngleDiff * (180.0 / M_PI) / angleCount; 
+    return totalAngleDiff * (180.0 / 3.14159) / angleCount; 
 }
 
 void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
