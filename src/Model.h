@@ -31,11 +31,29 @@ public:
     const AABB& boundingBox() const { return BoundingBox; }
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     virtual int getVertexCount() const { return 0; }
-    virtual Vector getVertex(int index) const { return Vector(); }
+    virtual Vector getVertex(int index) const {return Vector(0,0,0);};
     virtual int getTriangleCount() const { return 0; }
     
     virtual Triangle getTriangle(int index) const { return {0, 0, 0}; }
-    
+    virtual void clearSelection() {};
+    virtual void updateMesh() {};
+    virtual void finishDragging() {};
+    virtual bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance) {return false;};
+    const virtual std::vector<int> &getMovableIndices() const {
+        static const std::vector<int> empty; 
+        return empty;
+    };
+    const virtual std::vector<int> &getLockedIndices() const {
+        static const std::vector<int> empty; 
+        return empty;
+    };
+    virtual void resetVertices() {};
+    virtual Eigen::MatrixXf& getVertexPositions() {
+        static Eigen::MatrixXf empty;
+        return empty;
+    };
+    virtual void setVertexLocked(int index) {};
+    virtual void setVertexMovable(int index) {};
     virtual void selectVertex(int index) {}
     virtual void deformWithARAP(int handleIndex, const Vector& handleTarget) {}
     //const Texture* getDiffuseTex();

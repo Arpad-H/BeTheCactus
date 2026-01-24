@@ -11,12 +11,12 @@
 #include <chrono>
 #include <algorithm>
 #include <GLFW/glfw3.h>
-#include "BaseModel.h"
 #include "Ray.h"
 #include <functional>
 #include "Matrix.h"
 #include "SharedEnums.h"
 #include "TransformGizmo.h"
+#include "Model.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
@@ -35,8 +35,8 @@ enum class DragOwner
 
 class Application {
 public:
-    typedef std::list<BaseModel*> ModelList;
-    Application(GLFWwindow* pWin);
+    typedef std::list<Model*> ModelList;
+    Application(GLFWwindow* pWin, std::string modelType = "arap");
     void start();
 
     void updateAndDeformModel(Vector delta);
@@ -92,6 +92,7 @@ protected:
     bool  m_HasSelectedVertex   = false;
     Vector m_SelectedVertexPos;
 private:
+    std::string m_modelType;
     void performBoxSelection();
 
 

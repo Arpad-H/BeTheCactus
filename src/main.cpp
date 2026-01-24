@@ -9,6 +9,7 @@
 #include "Application.h"
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"
+#include "AEARAPModel.h"
 #include "SRARAPDeformer.h"
 #include "FreeImage.h"
 #include "UIManager.h"
@@ -65,15 +66,14 @@ void saveScreenshot(const char* filename, int width, int height) {
     delete[] pixels;
 }
 
-template<typename T>
-double calculateMeshVolume(T& model) {
+double calculateMeshVolume(std::unique_ptr<Model>& model) {
     double totalVolume = 0.0;
-    int faceCount = model.getTriangleCount(); 
+    int faceCount = model->getTriangleCount(); 
     for (int i = 0; i < faceCount; ++i) {
-        auto face = model.getTriangle(i); 
-        Vector v0 = model.getVertex(face.x);
-        Vector v1 = model.getVertex(face.y);
-        Vector v2 = model.getVertex(face.z);
+        auto face = model->getTriangle(i); 
+        Vector v0 = model->getVertex(face.x);
+        Vector v1 = model->getVertex(face.y);
+        Vector v2 = model->getVertex(face.z);
         totalVolume += (v0.X * (v1.Y * v2.Z - v1.Z * v2.Y) -
                         v0.Y * (v1.X * v2.Z - v1.Z * v2.X) +
                         v0.Z * (v1.X * v2.Y - v1.Y * v2.X)) / 6.0;
@@ -85,12 +85,12 @@ template<typename T, typename R>
 double calculateIsometricDistortion(T& current, R& reference) {
     double totalDistortion = 0.0;
     int edgeCount = 0;
-    for (int i = 0; i < current.getTriangleCount(); ++i) {
-        auto f = current.getTriangle(i);
+    for (int i = 0; i < current->getTriangleCount(); ++i) {
+        auto f = current->getTriangle(i);
         int indices[3][2] = {{f.x, f.y}, {f.y, f.z}, {f.z, f.x}};
         for(auto& edge : indices) {
-            float l_curr = (current.getVertex(edge[0]) - current.getVertex(edge[1])).length();
-            float l_ref  = (reference.getVertex(edge[0]) - reference.getVertex(edge[1])).length();
+            float l_curr = (current->getVertex(edge[0]) - current->getVertex(edge[1])).length();
+            float l_ref  = (reference->getVertex(edge[0]) - reference->getVertex(edge[1])).length();
             totalDistortion += std::abs((l_curr / l_ref) - 1.0);
             edgeCount++;
         }
@@ -108,12 +108,12 @@ double calculateConformalDistortion(T& current, R& reference) {
 
     double totalAngleDiff = 0.0;
     int angleCount = 0;
-    for (int i = 0; i < current.getTriangleCount(); ++i) {
-        auto f = current.getTriangle(i);
+    for (int i = 0; i < current->getTriangleCount(); ++i) {
+        auto f = current->getTriangle(i);
         int idx[3] = {f.x, f.y, f.z};
         for(int j=0; j<3; ++j) {
-            float ang_curr = getAngle(current.getVertex(idx[j]), current.getVertex(idx[(j+1)%3]), current.getVertex(idx[(j+2)%3]));
-            float ang_ref  = getAngle(reference.getVertex(idx[j]), reference.getVertex(idx[(j+1)%3]), reference.getVertex(idx[(j+2)%3]));
+            float ang_curr = getAngle(current->getVertex(idx[j]), current->getVertex(idx[(j+1)%3]), current->getVertex(idx[(j+2)%3]));
+            float ang_ref  = getAngle(reference->getVertex(idx[j]), reference->getVertex(idx[(j+1)%3]), reference->getVertex(idx[(j+2)%3]));
             totalAngleDiff += std::abs(ang_curr - ang_ref);
             angleCount++;
         }
@@ -121,22 +121,30 @@ double calculateConformalDistortion(T& current, R& reference) {
     return totalAngleDiff * (180.0 / 3.14159) / angleCount; 
 }
 
-void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
+std::unique_ptr<Model> CreateModel(const std::string& type, const char* path) {
+    if (type == "arap")   return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
+    if (type == "eigen")  return std::make_unique<EigenARAPModel>(path, false, Vector(1, 1, 1));
+    if (type == "ae")     return std::make_unique<AEARAPModel>(path, false, Vector(1, 1, 1));
+    if (type == "sr")     return std::make_unique<SRARAPDeformer>(path, false, Vector(1, 1, 1));
+    
+    std::cout << "Unknown model type: " << type << ". Defaulting to ARAP." << std::endl;
+    return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
+}
+
+void runEvaluation(GLFWwindow* window, std::string modelType, bool compare_gt = true) {
     std::string modelPath = ASSET_DIRECTORY "cactus.obj";
     
-    std::unique_ptr<Model> refModelPtr;
+    std::unique_ptr<Model> refModel;
     
     if (compare_gt) {
-        refModelPtr = std::make_unique<ARAPModel>(modelPath.c_str(), false, Vector(1, 1, 1));
+        refModel = CreateModel("arap", modelPath.c_str());
     } else {
-        refModelPtr = std::make_unique<SRARAPDeformer>(modelPath.c_str(), false, Vector(1, 1, 1));
+        refModel = CreateModel(modelType, modelPath.c_str());
     }
-    Model& refModel = *refModelPtr;
-    //SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
-    SRARAPDeformer testModel(modelPath.c_str(), false, Vector(1, 1, 1));
+    std::unique_ptr<Model> testModel = CreateModel(modelType, modelPath.c_str());
 
-    int vCount = refModel.getVertexCount();
-    int vCountTest = testModel.getVertexCount();
+    int vCount = refModel->getVertexCount();
+    int vCountTest = testModel->getVertexCount();
 
     Camera cam(window); 
     cam.setPosition(Vector(0, 5, 15));
@@ -154,7 +162,7 @@ void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     int topVertexIdx = -1;
 
     for (int i = 0; i < vCount; ++i) {
-        Vector v = refModel.getVertex(i);
+        Vector v = refModel->getVertex(i);
         if (v.Y < minY) minY = v.Y;
         if (v.Y > maxY) {
             maxY = v.Y;
@@ -167,18 +175,18 @@ void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     std::vector<int> anchors;
 
     for (int i = 0; i < vCount; ++i) {
-        Vector v = refModel.getVertex(i);
+        Vector v = refModel->getVertex(i);
         if (v.Y <= anchorThreshold) {
             anchors.push_back(i);
         }
     }
 
     for (int idx : anchors) {
-        refModel.selectVertex(idx);
-        testModel.selectVertex(idx);
+        refModel->selectVertex(idx);
+        testModel->selectVertex(idx);
     }
 
-    Vector startPos = refModel.getVertex(topVertexIdx);
+    Vector startPos = refModel->getVertex(topVertexIdx);
     Vector targetPos = startPos + Vector(2.0f, -1.0f, 2.0f); // Significant movement
 
     std::cout << "Deforming handle from (" << startPos.X << "," << startPos.Y << "," << startPos.Z << ") to ("
@@ -187,7 +195,7 @@ void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     //refModel.deformWithARAP(topVertexIdx, targetPos);
     auto start = std::chrono::high_resolution_clock::now();
     
-    testModel.deformWithARAP(topVertexIdx, targetPos);
+    testModel->deformWithARAP(topVertexIdx, targetPos);
     
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double, std::milli> duration = end - start;
@@ -203,13 +211,13 @@ void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    refModel.shader(pShader, false);
-    refModel.draw(cam);
+    refModel->shader(pShader, false);
+    refModel->draw(cam);
     saveScreenshot("result_ref_model.png", SCR_WIDTH, SCR_HEIGHT);
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    testModel.shader(pShader, false);
-    testModel.draw(cam);
+    testModel->shader(pShader, false);
+    testModel->draw(cam);
     saveScreenshot("result_test_model.png", SCR_WIDTH, SCR_HEIGHT);
 
     delete pShader; 
@@ -222,8 +230,8 @@ void runEvaluation(GLFWwindow* window, bool compare_gt = true) {
     int maxErrorIdx = -1;
 
     for (int i = 0; i < vCount; ++i) {
-        Vector vRef = refModel.getVertex(i);
-        Vector vTest = testModel.getVertex(i);
+        Vector vRef = refModel->getVertex(i);
+        Vector vTest = testModel->getVertex(i);
         
         minBound.X = std::min(minBound.X, vRef.X);
         minBound.Y = std::min(minBound.Y, vRef.Y);
@@ -305,18 +313,28 @@ int main(int argc, char** argv) {
     std::cout << "Error: " << Error << std::endl;
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTexture, 0);
 
-    // This triggers the evaluation mode
-    if (argc > 1 && std::string(argv[1]) == "--eval") {
-        if (argc > 2 && std::string(argv[2]) == "--no-gt")   {
-            runEvaluation(window, false);
-        } else {
-            runEvaluation(window);
+    std::string selectedType = "arap"; 
+    bool isEvalMode = false;
+    bool noGT = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--eval") {
+            isEvalMode = true;
+        } else if (arg == "--no-gt") {
+            noGT = true;
+        } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
+            selectedType = arg;
         }
+    }
+
+
+    if (isEvalMode) {
+        runEvaluation(window, selectedType, !noGT);
         glfwTerminate();
         return 0;
     }
 
-    Application App(window);
+    Application App(window, selectedType);
     App.start();
     g_App = &App;
 

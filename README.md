@@ -22,6 +22,8 @@ You can select different rendering styles from the menu.
 When left clicking on (or close to a vertex), you can select it and by clicking on another position right after, you can move it there.
 Pressing 'r' clears the state and moves everything back to the original position.
 
+Further, the used ARAP variant can be specified in this way ```./ARAP-Visalizer arap``` with ```arap``` being the libgl test implementation, ```eigen``` being our implementation, ```sr``` being the smooth rotation ARAP variant and ```ae``` being the additional edges ARAP variant. IMPORTANT NOTE: when nothing is specified, it will default to ```arap```.
+
 There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation and saves two output frames. The graphical interface is disabled in this mode.
 
 You can further add a ```--no-gt``` flag to compute execution time, volume preservation, isometric error (change in edge length) and conformal error (angle preservation) between the gt mesh and the deformed mesh.

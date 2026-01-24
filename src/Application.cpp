@@ -41,9 +41,10 @@ static bool intersectRayPlane(
 }
 
 
-Application::Application(GLFWwindow *pWin)
+Application::Application(GLFWwindow *pWin, std::string modelType)
     : pWindow(pWin),
       Cam(pWin),
+      m_modelType(modelType),
       m_SelectedVertexIndex(-1),
       m_HasSelectedVertex(false) {
     pConstShader = new ConstantShader();
@@ -56,8 +57,16 @@ Application::Application(GLFWwindow *pWin)
 
     glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
-    BaseModel *pModel;
-    pModel = new AEARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    Model *pModel;
+    if (m_modelType == "sr") {
+        pModel = new SRARAPDeformer(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    } else if (m_modelType == "eigen") {
+        pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    } else if (m_modelType == "ae") {
+        pModel = new AEARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    } else {
+        pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+    }
     pModel->shader(pPhongShader, true);
     Models.push_back(pModel);
 
@@ -66,8 +75,7 @@ Application::Application(GLFWwindow *pWin)
 
         auto it = Models.begin();
         std::advance(it, 1);
-        BaseModel* baseModel = *it;
-        AEARAPModel* model = dynamic_cast<AEARAPModel*>(baseModel);
+        Model* model = *it;
         if (!model) return;
 
         if (!m_HasSelectedVertex) {
@@ -102,7 +110,7 @@ Cam.dragModel = [this](const Ray& r1, const Ray& r2)
 {
     auto it = Models.begin();
     std::advance(it, 1);
-    AEARAPModel* model = dynamic_cast<AEARAPModel*>(*it);
+    auto *model = dynamic_cast<Model*>(*it);
     if (!model) return;
 
     model->dragVertex(r1, r2, 0.2f);
@@ -112,7 +120,7 @@ Cam.finishDraggingModel = [this]()
 {
     auto it = Models.begin();
     std::advance(it, 1);
-    AEARAPModel* model = dynamic_cast<AEARAPModel*>(*it);
+    auto *model = dynamic_cast<Model*>(*it);
     if (!model) return;
 
     model->finishDragging();
@@ -254,8 +262,7 @@ void Application::update(float deltaTime) {
 
 void Application::updateAndDeformModel(Vector targetPos) {
     auto it = Models.begin(); //TODO only one model for now.
-    BaseModel *baseModel = *it;
-    AEARAPModel *model = dynamic_cast<AEARAPModel *>(baseModel);
+    Model *model = *it;
 
     if (!model) return;
     const std::vector<int>& movable = model->getMovableIndices();
@@ -312,7 +319,7 @@ void Application::draw() {
     // Pass 2: Draw Selected/Handles
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
         //TODO we only use one model so the iteration when drawing is unnecesary
-        auto *model = dynamic_cast<AEARAPModel *>(*Models.begin());
+        auto *model = dynamic_cast<Model*>(*Models.begin());
         const std::vector<int> &movable = model->getMovableIndices();
         if (!movable.empty()) {
             glDisable(GL_DEPTH_TEST); // Make handles visible through the mesh (optional)
@@ -348,7 +355,7 @@ void Application::draw() {
         // if (Models.size() >= 2) {
         //     auto it = Models.begin();
         //     std::advance(it, 1);
-        //     EigenARAPModel *model = dynamic_cast<EigenARAPModel *>(*it);
+        //     SRARAPDeformer *model = dynamic_cast<SRARAPDeformer *>(*it);
         //     if (model) {
         //         const std::vector<int> &anchors = model->getSelectedIndices();
         //         if (!anchors.empty()) {
@@ -454,9 +461,9 @@ void Application::resetARAPModel() {
 
     auto it = Models.begin();
     std::advance(it, 1);
-    BaseModel *baseModel = *it;
+    Model *model = *it;
 
-    if (auto *arap = dynamic_cast<ARAPModel *>(baseModel)) {
+    if (auto *arap = dynamic_cast<Model *>(model)) {
         arap->resetVertices();
         m_HasSelectedVertex = false;
         m_SelectedVertexIndex = -1;
@@ -470,9 +477,8 @@ void Application::performBoxSelection() {
     float maxX = std::max(LeftDragBoxStart.x, LeftDragBoxEnd.x);
     float minY = std::min(LeftDragBoxStart.y, LeftDragBoxEnd.y);
     float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
-
-    for (auto *baseModel: Models) {
-        auto *model = dynamic_cast<AEARAPModel *>(baseModel);
+    
+    for (Model *model: Models) {
         if (!model) continue;
 
         // 2. Get the full transformation matrix as an Eigen::Matrix4f

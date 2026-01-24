@@ -4,6 +4,7 @@
 #include "Model.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
+#include "Ray.h"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
@@ -17,6 +18,7 @@ public:
     virtual ~SRARAPDeformer();
 
     void initializeARAP();
+    void clearSelection();
     void deformWithARAP(int handleIndex, const Vector& handleTarget);
     void selectVertex(int index);
     void resetVertices();
@@ -38,6 +40,16 @@ public:
             (int)m_CleanIndices[index * 3 + 2] 
         };
     }
+    
+    void updateMesh();
+
+    bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance);
+    void finishDragging();
+    const std::vector<int> &getMovableIndices() const;
+    const std::vector<int> &getLockedIndices() const;
+    void setVertexMovable(int index);
+    Eigen::MatrixXf& getVertexPositions();
+    void setVertexLocked(int index);
 
 private:
     struct TriangleData {
@@ -56,9 +68,9 @@ private:
     void updateGlobalMatrix();
     void computeLocalStep();
     void computeGlobalStep();
-    void updateMesh();
 
     float computeCotan(const Vector& u, const Vector& v) const;
+    bool intersectRayWPlane(const Ray& ray, const Vector& planePos, const Vector& planeNormal, Vector& outIntersection);
 
     std::vector<Vector> m_OriginalVertices;
     std::vector<Vector> m_CurrentVertices;
@@ -79,11 +91,15 @@ private:
     int m_LocalRelaxations;
 
     std::vector<int> m_FixedIndicesClean;
+    std::vector<int> movableIndices; 
+    std::vector<int> lockedIndices; 
     int m_HandleIndex;
+    bool isDragging = false; 
 
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_WeightMatrix;
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_ReducedMatrix;
     Eigen::SimplicialLDLT<Eigen::SparseMatrix<float>> m_Solver;
+    Eigen::MatrixXf m_V_Render;  
 
     std::vector<int> m_GlobalToReduced;
     std::vector<int> m_ReducedToGlobal;
