@@ -89,6 +89,7 @@ private:
     float m_Alpha;
     int m_MaxIterations;
     int m_LocalRelaxations;
+    std::vector<int> m_HandleIndicesClean; 
 
     std::vector<int> m_FixedIndicesClean;
     std::vector<int> movableIndices; 

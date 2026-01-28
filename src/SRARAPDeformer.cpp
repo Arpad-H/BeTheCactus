@@ -314,7 +314,7 @@ void SRARAPDeformer::updateGlobalMatrix() {
     int numFreeVerts = 0;
     for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
         bool isFixed = std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), (int)i) != m_FixedIndicesClean.end();
-        bool isHandle = (m_HandleIndex == (int)i);
+        bool isHandle = std::find(m_HandleIndicesClean.begin(), m_HandleIndicesClean.end(), (int)i) != m_HandleIndicesClean.end();
 
         if (isFixed || isHandle) {
             m_GlobalToReduced[i] = -1;
@@ -441,9 +441,30 @@ void SRARAPDeformer::updateMesh() {
 
 void SRARAPDeformer::deformWithARAP(int handleIndex, const Vector& handleTarget) {
     if (handleIndex < 0 || handleIndex >= (int)m_OriginalVertices.size()) return;
+    
     int handleCleanIndex = m_VertexMapToClean[handleIndex];
-    m_CleanCurrentVertices[handleCleanIndex] = handleTarget;
-    m_HandleIndex = handleCleanIndex;
+    
+    Vector delta = handleTarget - m_CleanCurrentVertices[handleCleanIndex];
+    
+    m_FixedIndicesClean.clear();
+    for (int idx : lockedIndices) {
+        int cleanIdx = m_VertexMapToClean[idx];
+        if (std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), cleanIdx) == m_FixedIndicesClean.end()) {
+            m_FixedIndicesClean.push_back(cleanIdx);
+        }
+    }
+    
+    m_HandleIndicesClean.clear();
+    for (int idx : movableIndices) {
+        int cleanIdx = m_VertexMapToClean[idx];
+        m_HandleIndicesClean.push_back(cleanIdx);
+        m_CleanCurrentVertices[cleanIdx] = m_CleanCurrentVertices[cleanIdx] + delta;
+    }
+    
+    if (m_HandleIndicesClean.empty()) {
+        m_HandleIndicesClean.push_back(handleCleanIndex);
+        m_CleanCurrentVertices[handleCleanIndex] = handleTarget;
+    }
 
     updateGlobalMatrix();
 
