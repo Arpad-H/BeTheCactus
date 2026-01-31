@@ -1,6 +1,8 @@
+// Originally based on exercise material provided by
+// Prof. Dr. Philipp Lensing (Technical University Osnabrück)
+// during the course "Computer Graphics".
 //
-// Created by Arpad on 12/4/2025.
-//
+// Modified and extended for this project.
 #include <GL/glew.h>
 
 #include "PhongShader.h"

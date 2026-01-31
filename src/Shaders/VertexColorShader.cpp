@@ -1,6 +1,4 @@
-//
-// Created by quint on 1/8/2026.
-//
+
 #include <GL/glew.h>
 #include "VertexColorShader.h"
 

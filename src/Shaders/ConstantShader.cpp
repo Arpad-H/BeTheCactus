@@ -1,4 +1,9 @@
-﻿#include <GL/glew.h>
+﻿// Originally based on exercise material provided by
+// Prof. Dr. Philipp Lensing (Technical University Osnabrück)
+// during the course "Computer Graphics".
+//
+// Modified and extended for this project.
+#include <GL/glew.h>
 #include "ConstantShader.h"
 
 const char *CVertexShaderCode =

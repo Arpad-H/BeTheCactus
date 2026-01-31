@@ -1,8 +1,4 @@
-﻿//
-// Created by quint on 12/17/2025.
-//
-
-#ifndef ARAP_VISUALIZER_POINTSHADER_H
+﻿#ifndef ARAP_VISUALIZER_POINTSHADER_H
 #define ARAP_VISUALIZER_POINTSHADER_H
 #include "BaseShader.h"
 

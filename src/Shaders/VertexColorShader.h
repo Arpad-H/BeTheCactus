@@ -1,6 +1,3 @@
-//
-// Created by quint on 1/8/2026.
-//
 
 #ifndef ARAP_VISUALIZER_VERTECCOLORSHADER_H
 #define ARAP_VISUALIZER_VERTECCOLORSHADER_H
