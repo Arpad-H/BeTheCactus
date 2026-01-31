@@ -502,81 +502,81 @@ void Application::resetARAPModel() {
     }
 }
 
-
-
 void Application::performBoxSelection() {
     selectedIndices.clear();
-    // 1. Calculate the Selection Box Bounds once
-    float minX = std::min(LeftDragBoxStart.x, LeftDragBoxEnd.x);
-    float maxX = std::max(LeftDragBoxStart.x, LeftDragBoxEnd.x);
-    float minY = std::min(LeftDragBoxStart.y, LeftDragBoxEnd.y);
-    float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
-    
-    for (Model *model: Models) {
+
+    const float minX = std::min(LeftDragBoxStart.x, LeftDragBoxEnd.x);
+    const float maxX = std::max(LeftDragBoxStart.x, LeftDragBoxEnd.x);
+    const float minY = std::min(LeftDragBoxStart.y, LeftDragBoxEnd.y);
+    const float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
+
+    for (Model* model : Models) {
         if (!model) continue;
 
-        // 2. Get the full transformation matrix as an Eigen::Matrix4f
-        Eigen::Matrix4f mvp = (Cam.getProjectionMatrix() * Cam.getViewMatrix() * model->transform()).toEigenMatrix();
+        const Eigen::Matrix4f mvp =
+            (Cam.getProjectionMatrix() * Cam.getViewMatrix() * model->transform()).toEigenMatrix();
 
-        // 3. Get all vertices as an N x 3 matrix from your ARAP model
-        const Eigen::MatrixXf &V = model->getVertexPositions(); // N x 3
-        int N = V.rows();
+        const Eigen::MatrixXf& V = model->getVertexPositions(); // N x 3
+        const int N = (int)V.rows();
+        if (N == 0) continue;
 
-        // 4. Transform all vertices to Clip Space (N x 4)
-        // [V 1] * MVP^T
-        Eigen::MatrixXf V_homo = Eigen::MatrixXf::Ones(N, 4);
-        V_homo.leftCols(3) = V;
-        Eigen::MatrixXf clipSpace = (mvp * V_homo.transpose()).transpose();
+        // Nx4 clip = [V 1] * MVP^T
+        Eigen::MatrixXf clip = V.rowwise().homogeneous() * mvp.transpose();
+        Eigen::ArrayXf w = clip.col(3).array();
 
-        // 5. Compute NDC and Screen Coordinates for all vertices at once
-        // We use .array() for element-wise division and scaling
-        Eigen::ArrayXf ndcX = clipSpace.col(0).array() / clipSpace.col(3).array();
-        Eigen::ArrayXf ndcY = clipSpace.col(1).array() / clipSpace.col(3).array();
+        // Avoid divide-by-zero and also ignore vertices behind camera
+        Eigen::Array<bool, Eigen::Dynamic, 1> valid = (w.abs() > 1e-8f) && (w > 0.0f);
 
-        Eigen::ArrayXf screenX = (ndcX + 1.0f) * 0.5f * (float) windowWidth;
-        Eigen::ArrayXf screenY = (1.0f - ndcY) * 0.5f * (float) windowHeight;
+        Eigen::ArrayXf ndcX = clip.col(0).array() / w;
+        Eigen::ArrayXf ndcY = clip.col(1).array() / w;
 
-        // 6. Filter indices based on the box
+        Eigen::ArrayXf screenX = (ndcX + 1.0f) * 0.5f * (float)windowWidth;
+        Eigen::ArrayXf screenY = (1.0f - ndcY) * 0.5f * (float)windowHeight;
+
+        //inside-box test
+        Eigen::Array<bool, Eigen::Dynamic, 1> inside =
+            valid &&
+            (screenX >= minX) && (screenX <= maxX) &&
+            (screenY >= minY) && (screenY <= maxY);
+
+        selectedIndices.reserve(N / 16); // cheap guess to reduce reallocs
+
+        //collect selected indices
         for (int i = 0; i < N; ++i) {
-            if (screenX(i) >= minX && screenX(i) <= maxX &&
-                screenY(i) >= minY && screenY(i) <= maxY) {
-                selectedIndices.push_back(i);
-            }
+            if (inside(i)) selectedIndices.push_back(i);
         }
-      //  std::cout << selectedIndices.size() << std::endl;
-        for (int i = 0; i < selectedIndices.size(); ++i) {
+
+        // Apply selection changes
+        for (int idx : selectedIndices) {
             switch (vertexSelectionMode) {
                 case MOVABLE:
-                    model->setVertexMovable(selectedIndices[i]);
-                    model->selectVertex(selectedIndices[i]);
-                    //TODO only selected index influences behavior now on model side. rest is visual for now
+                    model->setVertexMovable(idx);
+                    model->selectVertex(idx);
                     break;
                 case LOCKED:
-                    model->setVertexLocked(selectedIndices[i]);
+                    model->setVertexLocked(idx);
                     break;
                 case DESELECT:
-                    //model->deselectVertex(selectedIndices[i]);
-                    std::cout <<
-                            "not implemented yet. the deselect method from the eigen model has not bee nconected to this"
-                            << std::endl;
+                    std::cout << "DESELECT not implemented yet" << std::endl;
                     break;
                 case NOSELECTION:
                     break;
             }
-            model->updateMesh();
-            // model->selectVertex(selectedIndices[i]);
         }
-        if (!selectedIndices.empty()) {
-            const std::vector<int> &movable = model->getMovableIndices();
-            if (movable.empty()) return;
 
-            Vector center = Vector(0, 0, 0);
-            for (int idx: movable) {
-                center += model->getVertex(idx);
-            }
-            center = center * (1 / (float) movable.size());
+        // Update mesh
+        if (!selectedIndices.empty() && vertexSelectionMode != NOSELECTION) {
+            model->updateMesh();
+        }
+
+        // Gizmo center
+        if (!selectedIndices.empty()) {
+            Vector center(0,0,0);
+            for (int idx : selectedIndices) center += model->getVertex(idx);
+            center = center * (1.0f / (float)selectedIndices.size());
             gizmo.setPosition(center);
         }
-        vertexSelectionMode = NOSELECTION; //reset to default
+
+        vertexSelectionMode = NOSELECTION;
     }
 }
