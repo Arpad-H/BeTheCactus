@@ -18,7 +18,9 @@ public:
 
     ~UIManager();
 
-    void showMainMenu();
+    void showModelSelection();
+
+    void scanAssetDirectory();
 
     void showSceneStats();
 
@@ -29,8 +31,6 @@ public:
     void showHUD(float dtime);
 
     void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
-
-    void showPauseMenu();
 
     void update(float dtime);
 
@@ -52,7 +52,7 @@ protected:
 
 
     void scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight);
-
+    std::vector<std::string> g_ObjFiles;
     float time = 0;
     int ticks = 0;
     float avgFPS;

@@ -16,10 +16,14 @@
 #include "EigenARAPModel.h"
 #include "AEARAPModel.h"
 #include "SRARAPDeformer.h"
+
 #include "TransformGizmo.h"
+
 #include "UIManager.h"
+
 #include "Shaders/ConstantShader.h"
-#define ASSET_DIRECTORY "../assets/"
+
+
 
 static float toRad(float deg) { return deg * M_PI / 180.0f; }
 
@@ -41,6 +45,35 @@ static bool intersectRayPlane(
 }
 
 
+ Model * Application::loadModel(const std::string &string) {
+    for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
+        delete *it;
+
+    Models.clear();
+    objectPath = string;
+    Model * pModel;
+    switch (arapModel) {
+        case SR:
+            pModel = new SRARAPDeformer(string.c_str(), false, Vector(5, 5, 5));
+            break;
+        case EIGEN:
+            pModel = new EigenARAPModel(string.c_str(), false, Vector(5, 5, 5));
+            break;
+        case AE:
+            pModel = new AEARAPModel(string.c_str(), false, Vector(5, 5, 5));
+            break;
+        case STANDARD:
+            pModel = new ARAPModel(string.c_str(), false, Vector(5, 5, 5));
+            break;
+    }
+    pModel->shader(pPhongShader, true);
+    Models.push_back(pModel);
+    return pModel;
+}
+void Application::setARAPModel(ARAP_Model model) {
+    arapModel = model;
+    loadModel(objectPath);
+}
 Application::Application(GLFWwindow *pWin, std::string modelType)
     : pWindow(pWin),
       Cam(pWin),
@@ -57,18 +90,16 @@ Application::Application(GLFWwindow *pWin, std::string modelType)
 
     glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
-    Model *pModel;
     if (m_modelType == "sr") {
-        pModel = new SRARAPDeformer(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+        arapModel = SR;
     } else if (m_modelType == "eigen") {
-        pModel = new EigenARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+        arapModel = EIGEN;
     } else if (m_modelType == "ae") {
-        pModel = new AEARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+        arapModel = AE;
     } else {
-        pModel = new ARAPModel(ASSET_DIRECTORY "cactus.obj", false, Vector(5, 5, 5));
+        arapModel = STANDARD;
     }
-    pModel->shader(pPhongShader, true);
-    Models.push_back(pModel);
+    loadModel(objectPath);
 
     Cam.clickModel = [this](const Ray &r) {
         if (Models.size() < 2) return;
@@ -159,12 +190,12 @@ void Application::update(float deltaTime) {
 
     // LEFT PRESS
     if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE) {
-        // 1️⃣ First: check gizmo
+
         if (gizmo.isHoveringAxis(Cam, mx, my)) {
             leftDragOwner = DragOwner::Gizmo;
             gizmo.beginDrag(Cam, mx, my);
         } else {
-            // 2️⃣ Otherwise: selection box
+
             leftDragOwner = DragOwner::SelectionBox;
         }
         LeftDragBoxStart = mousePos;
@@ -293,7 +324,6 @@ void Application::draw() {
 
     if (drawWireframe) {
         //Render the wireframe on top with (GL_LINE)
-
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.0f, 1.0f); // Tweak these values if Z-fighting occurs
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -412,7 +442,9 @@ void Application::draw() {
     if (isLeftSelecting && isLeftDragging && leftDragOwner == DragOwner::SelectionBox) {
         uiManager->drawSelectionBox(LeftDragBoxStart, LeftDragBoxEnd);
     }
-    gizmo.draw(Cam);
+
+    const std::vector<int> &movable = (*Models.begin())->getMovableIndices();
+    if (!movable.empty())    gizmo.draw(Cam);
 
     GLenum Error = glGetError();
     assert(Error == 0);
@@ -470,6 +502,8 @@ void Application::resetARAPModel() {
     }
 }
 
+
+
 void Application::performBoxSelection() {
     selectedIndices.clear();
     // 1. Calculate the Selection Box Bounds once
@@ -509,7 +543,7 @@ void Application::performBoxSelection() {
                 selectedIndices.push_back(i);
             }
         }
-        std::cout << selectedIndices.size() << std::endl;
+      //  std::cout << selectedIndices.size() << std::endl;
         for (int i = 0; i < selectedIndices.size(); ++i) {
             switch (vertexSelectionMode) {
                 case MOVABLE:

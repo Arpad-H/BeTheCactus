@@ -5,11 +5,12 @@
 #include "UIManager.h"
 
 #include <algorithm>
+#include <filesystem>
 
 #include "Texture.h"
 
 
-UIManager::UIManager()  {
+UIManager::UIManager() {
     const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "shadedView.png");
     shadedIconID = (intptr_t) shadedViewButtonTex->getTextureID();
     const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showWireframe.png");
@@ -20,12 +21,77 @@ UIManager::UIManager()  {
     showVertexIconID = (intptr_t) showVertsButtonTex->getTextureID();
     const Texture *noShadingButtonTex = Texture::LoadShared(ASSET_DIRECTORY "closedEye.png");
     noShadingIconID = (intptr_t) noShadingButtonTex->getTextureID();
+
+    scanAssetDirectory();
 }
 
 UIManager::~UIManager() {
 }
 
-void UIManager::showMainMenu() {
+void UIManager::scanAssetDirectory() {
+    g_ObjFiles.clear();
+
+    for (const auto &entry: std::filesystem::directory_iterator(ASSET_DIRECTORY)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".obj") {
+            g_ObjFiles.push_back(entry.path().filename().string());
+        }
+    }
+}
+
+void UIManager::showModelSelection() {
+    ImGui::Begin("Model Selection");
+    static int selectedIndex = -1;
+
+    const char *preview =
+            (selectedIndex >= 0 && selectedIndex < (int) g_ObjFiles.size())
+                ? g_ObjFiles[selectedIndex].c_str()
+                : "Select model";
+
+    if (ImGui::BeginCombo("Model", preview)) {
+        for (int i = 0; i < g_ObjFiles.size(); ++i) {
+            bool selected = (selectedIndex == i);
+            if (ImGui::Selectable(g_ObjFiles[i].c_str(), selected)) {
+                selectedIndex = i;
+
+                std::string fullPath = std::string(ASSET_DIRECTORY) + g_ObjFiles[i];
+                application->loadModel(fullPath);
+            }
+
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+
+    static ARAP_Model selectedARAPModel = STANDARD;
+    const char* ARAP_ModelNames[] = {
+        "SR",
+        "Eigen",
+        "AE",
+        "Standard"
+    };
+
+    const char* arapPreview = ARAP_ModelNames[selectedARAPModel];
+
+    if (ImGui::BeginCombo("ARAP Model", arapPreview))
+    {
+        for (int i = 0; i < IM_ARRAYSIZE(ARAP_ModelNames); ++i)
+        {
+            bool selected = (selectedARAPModel == i);
+            if (ImGui::Selectable(ARAP_ModelNames[i], selected))
+            {
+                selectedARAPModel = static_cast<ARAP_Model>(i);
+                application->setARAPModel(selectedARAPModel);
+            }
+
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+
+
+    ImGui::End();
 }
 
 void UIManager::showSceneStats() {
@@ -77,10 +143,6 @@ void UIManager::showShadingMenu() {
     ImGui::SameLine();
 
     if (ImGui::ImageButton("showVertex", showVertexIconID, {32, 32})) {
-        //application->showWireframe(true);
-        //application->setShadingModel(SHADED);
-        // application->setShadingModel(NONE);
-        // application->showWireframe(false);
         application->toggleVertices();
     }
     if (ImGui::IsItemHovered())
@@ -119,6 +181,7 @@ void UIManager::showHUD(float dtime) {
     showSceneStats();
     showShadingMenu();
     showVertexMarkingMenu();
+    showModelSelection();
 }
 
 void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode) {
@@ -136,16 +199,16 @@ void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode)
             color = Color(1.0f, 1.0f, 0.0f); // Yellow
             break;
     }
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    ImGuiIO& io = ImGui::GetIO();
-    float thickness = (io.DisplaySize.x + io.DisplaySize.y) /2.0f * 0.015f;
+    ImDrawList *draw_list = ImGui::GetForegroundDrawList();
+    ImGuiIO &io = ImGui::GetIO();
+    float thickness = (io.DisplaySize.x + io.DisplaySize.y) / 2.0f * 0.015f;
     draw_list->AddRect(
         ImVec2(0, 0),
         ImVec2(io.DisplaySize.x, io.DisplaySize.y),
         IM_COL32(color.R *255, color.G *255, color.B *255, 100), // color with alpha
-        0.0f,                      // rounding
-        0,                         // flags
-       thickness                       // thickness
+        0.0f, // rounding
+        0, // flags
+        thickness // thickness
     );
 }
 
@@ -159,7 +222,7 @@ void UIManager::setWindowSize(int w, int h) {
 }
 
 void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList *draw_list = ImGui::GetForegroundDrawList();
     draw_list->AddRect(pos1, pos2, IM_COL32(255, 165, 0, 255), 0.0f, 0, 2.0f);
 }
 

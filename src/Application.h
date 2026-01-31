@@ -23,6 +23,7 @@
 #include "Shaders/PhongShader.h"
 #include "Shaders/PointShader.h"
 #include "Shaders/VertexColorShader.h"
+#define ASSET_DIRECTORY "../assets/"
 class UIManager;
 
 enum class DragOwner
@@ -30,6 +31,12 @@ enum class DragOwner
     None,
     Gizmo,
     SelectionBox
+};
+enum ARAP_Model {
+    SR,
+    EIGEN,
+    AE,
+    STANDARD
 };
 
 
@@ -54,6 +61,10 @@ public:
     void toggleWireframe();
     void toggleVertices();
     void resetARAPModel();
+    void setARAPModel(ARAP_Model model);
+
+     Model * loadModel(const std::string & string);
+
 protected:
     TransformGizmo gizmo;
     Camera Cam;
@@ -95,7 +106,8 @@ private:
     std::string m_modelType;
     void performBoxSelection();
 
-
+    ARAP_Model arapModel = STANDARD;
+    std::string objectPath = ASSET_DIRECTORY "cactus.obj";
     int windowWidth, windowHeight;
     std::vector<int> selectedIndices;
 

@@ -408,13 +408,8 @@ void configureImGuiStyle() {
     // style.FramePadding = ImVec2(50.0f, 25.0f);
 }
 
-void MySaveFunction() {
-    // Implement your save functionality here
-}
-
 void renderUI() {
     ImGui::Begin("Shading Model");
-
     ImGui::End();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
