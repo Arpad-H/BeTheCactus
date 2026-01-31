@@ -1,6 +1,8 @@
+// Originally based on exercise material provided by
+// Prof. Dr. Philipp Lensing (Technical University Osnabrück)
+// during the course "Computer Graphics".
 //
-// Created by quint on 12/4/2025.
-//
+// Modified and extended for this project.
 #include <GL/glew.h>
 
 #include "Model.h"
@@ -22,7 +24,6 @@ Model::Model(const char* ModelFile, bool FitSize, Vector initScale) : pMeshes(NU
 }
 Model::~Model()
 {
-    // TODO: Add your code (Exercise 3)
     deleteNodes(&RootNode);
 }
 

@@ -1,5 +1,6 @@
 //
-// Created by Arpad on 12/4/2025.
+// Based on a version by Prof. Dr. Philipp Lensing
+// at Technical University Osnabrück during the course Computergraphics
 //
 
 

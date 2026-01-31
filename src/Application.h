@@ -1,6 +1,4 @@
-//
-// Created by Arpad on 12/4/2025.
-//
+
 #pragma once
 #ifndef ARAP_VISUALIZER_APPLICATION_H
 #define ARAP_VISUALIZER_APPLICATION_H

@@ -1,7 +1,4 @@
-﻿//
-// Created by quint on 12/14/2025.
-//
-
+﻿
 #include "UIManager.h"
 
 #include <algorithm>

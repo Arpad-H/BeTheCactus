@@ -1,6 +1,3 @@
-//
-// Created by Arpad on 12/4/2025.
-//
 
 #ifndef ARAP_VISUALIZER_COLOR_H
 #define ARAP_VISUALIZER_COLOR_H

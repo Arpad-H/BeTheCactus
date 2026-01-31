@@ -1,3 +1,8 @@
+// Originally based on exercise material provided by
+// Prof. Dr. Philipp Lensing (Technical University Osnabrück)
+// during the course "Computer Graphics".
+//
+// Modified and extended for this project.
 #include "Camera.h"
 #define _USE_MATH_DEFINES
 #include <math.h>

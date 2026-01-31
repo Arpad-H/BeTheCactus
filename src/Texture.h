@@ -1,7 +1,8 @@
+// Originally based on exercise material provided by
+// Prof. Dr. Philipp Lensing (Technical University Osnabrück)
+// during the course "Computer Graphics".
 //
-// Created by quint on 12/4/2025.
-//
-
+// Modified and extended for this project.
 #ifndef ARAP_VISUALIZER_TEXTURE_H
 #define ARAP_VISUALIZER_TEXTURE_H
 

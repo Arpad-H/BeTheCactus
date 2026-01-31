@@ -1,6 +1,4 @@
-//
-// Created by quint on 12/8/2025.
-//
+
 
 #ifndef ARAP_VISUALIZER_RGBIMAGE_H
 #define ARAP_VISUALIZER_RGBIMAGE_H

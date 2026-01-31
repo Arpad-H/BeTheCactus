@@ -1,6 +1,4 @@
-//
-// Created by Arpad on 12/4/2025.
-//
+
 #include <GL/glew.h>
 
 #include "Application.h"
@@ -10,7 +8,6 @@
 #include <cmath>
 #include <math.h>
 #include "Matrix.h"
-#include "LinePlaneModel.h"
 #include "Shaders/PhongShader.h"
 #include "ARAPModel.h"
 #include "EigenARAPModel.h"

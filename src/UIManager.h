@@ -1,6 +1,4 @@
-﻿//
-// Created by quint on 12/14/2025.
-//
+﻿
 #pragma once
 #ifndef ARAP_VISUALIZER_UIMANAGER_H
 #define ARAP_VISUALIZER_UIMANAGER_H
