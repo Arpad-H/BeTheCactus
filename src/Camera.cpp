@@ -161,11 +161,10 @@ void Camera::rotate(float dx, float dy)
     Vector up = m_Up;
     up.normalize();
 
-    // Use the same positions you use for rendering
     Vector camPos = position();
     Vector tgtPos = target();
 
-    // Orbit offset (camera relative to target)
+    // Orbit offset
     Vector offset = camPos - tgtPos;
     float dist = offset.length();
     if (dist <= 1e-6f) return;
@@ -184,9 +183,7 @@ void Camera::rotate(float dx, float dy)
 
     Vector newCamPos = tgtPos - pitchedForward * dist;
 
-    // IMPORTANT: write back consistently.
-    // If position() = m_Position + m_Panning + m_Zoom + m_Rotation,
-    // then we should update m_Position so that position() becomes newCamPos.
+
     Vector currentOffsetSum = (m_Panning + m_Zoom + m_Rotation);
     m_Position = newCamPos - currentOffsetSum;
 }
