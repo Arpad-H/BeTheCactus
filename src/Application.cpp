@@ -554,7 +554,7 @@ void Application::performBoxSelection() {
                     model->setVertexLocked(idx);
                     break;
                 case DESELECT:
-                    std::cout << "DESELECT not implemented yet" << std::endl;
+                    model->deselectVertex(idx);
                     break;
                 case NOSELECTION:
                     break;

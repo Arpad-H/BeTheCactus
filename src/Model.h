@@ -55,6 +55,7 @@ public:
         return empty;
     };
     virtual void setVertexLocked(int index) {};
+    virtual void deselectVertex(int index) {};
     virtual void setVertexMovable(int index) {};
     virtual void selectVertex(int index) {}
     virtual void deformWithARAP(int handleIndex, const Vector& handleTarget) {}
