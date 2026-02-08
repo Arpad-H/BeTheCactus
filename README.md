@@ -27,3 +27,6 @@ Further, the used ARAP variant can be specified in this way ```./ARAP-Visalizer 
 There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation and saves two output frames. The graphical interface is disabled in this mode.
 
 You can further add a ```--no-gt``` flag to compute execution time, volume preservation, isometric error (change in edge length) and conformal error (angle preservation) between the gt mesh and the deformed mesh.
+
+## Credits
+3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil
