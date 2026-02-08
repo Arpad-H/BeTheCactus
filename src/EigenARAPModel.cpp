@@ -141,6 +141,7 @@ void EigenARAPModel::setVertexMovable(int index)
 void EigenARAPModel::setVertexLocked(int index)
 {
     lockedIndices.push_back(index);
+
 }
 
 void EigenARAPModel::deselectVertex(int index)

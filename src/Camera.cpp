@@ -139,15 +139,15 @@ void Camera::pan(float dx, float dy) {
 void Camera::zoom(float dz) {
     const float minDist = 1.0f;
 
-    Vector dir = m_Target - (m_Position + m_Zoom); // include pending zoom in distance check
+    Vector dir = m_Target - (m_Position + m_Zoom);
     float dist = dir.length();
     if (dist <= 1e-6f) return;
     dir.normalize();
 
-    float newDist = dist - dz;              // dz > 0 => zoom in
+    float newDist = dist - dz;
     if (newDist < minDist) newDist = minDist;
 
-    float actualMove = dist - newDist;      // how much we *actually* moved after clamp
+    float actualMove = dist - newDist;
     m_Zoom += dir * actualMove;
 }
 
@@ -158,20 +158,37 @@ void Camera::rotate(float dx, float dy)
     float yaw   = dx * sensitivity;
     float pitch = dy * sensitivity;
 
-    Vector forward = m_Target - m_Position;
-    forward.normalize();
+    Vector up = m_Up;
+    up.normalize();
 
-    Vector right = forward.cross(m_Up);
-    right.normalize();
+    // Use the same positions you use for rendering
+    Vector camPos = position();
+    Vector tgtPos = target();
 
-    Vector yawed = rotateAxisAngle(forward, m_Up, -yaw);
+    // Orbit offset (camera relative to target)
+    Vector offset = camPos - tgtPos;
+    float dist = offset.length();
+    if (dist <= 1e-6f) return;
 
-    Vector pitched = rotateAxisAngle(yawed, right, -pitch);
+    Vector forward = (-offset) * (1/ dist); // from cam to target
+    Vector yawedForward = rotateAxisAngle(forward, up, -yaw);
+    yawedForward.normalize();
 
-    pitched.normalize();
+    Vector right = yawedForward.cross(up);
+    float rl = right.length();
+    if (rl <= 1e-6f) return;
+    right = right * (1/rl);
 
-    float dist = (m_Position - m_Target).length();
-    m_Position = m_Target - pitched * dist;
+    Vector pitchedForward = rotateAxisAngle(yawedForward, right, -pitch);
+    pitchedForward.normalize();
+
+    Vector newCamPos = tgtPos - pitchedForward * dist;
+
+    // IMPORTANT: write back consistently.
+    // If position() = m_Position + m_Panning + m_Zoom + m_Rotation,
+    // then we should update m_Position so that position() becomes newCamPos.
+    Vector currentOffsetSum = (m_Panning + m_Zoom + m_Rotation);
+    m_Position = newCamPos - currentOffsetSum;
 }
 
 Vector Camera::rotateAxisAngle(Vector v, Vector n, float a) {
