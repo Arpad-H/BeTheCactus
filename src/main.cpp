@@ -21,6 +21,18 @@
 #include <cmath>
 #include <iomanip>
 #include <variant>
+#include <filesystem>
+
+struct EvaluationMetrics {
+    double diagonalLength = 0.0;
+    double rmse = 0.0;
+    double maxError = 0.0;
+    double relativeError = 0.0;
+    double executionTime = 0.0;
+    double volumePreservation = 0.0;
+    double isometricError = 0.0;
+    double conformalError = 0.0;
+};
 
 #define ASSET_DIRECTORY "../assets/"
 
@@ -85,16 +97,28 @@ template<typename T, typename R>
 double calculateIsometricDistortion(T& current, R& reference) {
     double totalDistortion = 0.0;
     int edgeCount = 0;
+    const float epsilon = 1e-8f;  
+    
     for (int i = 0; i < current->getTriangleCount(); ++i) {
         auto f = current->getTriangle(i);
         int indices[3][2] = {{f.x, f.y}, {f.y, f.z}, {f.z, f.x}};
         for(auto& edge : indices) {
             float l_curr = (current->getVertex(edge[0]) - current->getVertex(edge[1])).length();
             float l_ref  = (reference->getVertex(edge[0]) - reference->getVertex(edge[1])).length();
+            
+            if (l_ref < epsilon) {
+                continue;
+            }
+            
             totalDistortion += std::abs((l_curr / l_ref) - 1.0);
             edgeCount++;
         }
     }
+    
+    if (edgeCount == 0) {
+        return 0.0; 
+    }
+    
     return totalDistortion / edgeCount;
 }
 
@@ -131,8 +155,8 @@ std::unique_ptr<Model> CreateModel(const std::string& type, const char* path) {
     return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
 }
 
-void runEvaluation(GLFWwindow* window, std::string modelType, bool compare_gt = true) {
-    std::string modelPath = ASSET_DIRECTORY "cactus.obj";
+EvaluationMetrics evaluateSingleModel(GLFWwindow* window, const std::string& modelType, const std::string& modelPath, bool compare_gt) {
+    EvaluationMetrics metrics;
     
     std::unique_ptr<Model> refModel;
     
@@ -144,18 +168,6 @@ void runEvaluation(GLFWwindow* window, std::string modelType, bool compare_gt = 
     std::unique_ptr<Model> testModel = CreateModel(modelType, modelPath.c_str());
 
     int vCount = refModel->getVertexCount();
-    int vCountTest = testModel->getVertexCount();
-
-    Camera cam(window); 
-    cam.setPosition(Vector(0, 5, 15));
-    cam.setTarget(Vector(0, 5, 0));
-    cam.update(); 
-
-    PhongShader* pShader = new PhongShader();
-    
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
 
     float minY = 1e9f;
     float maxY = -1e9f;
@@ -187,47 +199,29 @@ void runEvaluation(GLFWwindow* window, std::string modelType, bool compare_gt = 
     }
 
     Vector startPos = refModel->getVertex(topVertexIdx);
-    Vector targetPos = startPos + Vector(2.0f, -1.0f, 2.0f); // Significant movement
+    Vector targetPos = startPos + Vector(2.0f, -1.0f, 2.0f);
 
-    std::cout << "Deforming handle from (" << startPos.X << "," << startPos.Y << "," << startPos.Z << ") to ("
-              << targetPos.X << "," << targetPos.Y << "," << targetPos.Z << ")" << std::endl;
+    if (compare_gt) 
+        refModel->deformWithARAP(topVertexIdx, targetPos);
 
-    //refModel.deformWithARAP(topVertexIdx, targetPos);
     auto start = std::chrono::high_resolution_clock::now();
-    
     testModel->deformWithARAP(topVertexIdx, targetPos);
-    
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double, std::milli> duration = end - start;
+    metrics.executionTime = duration.count();
 
     double volRef  = calculateMeshVolume(refModel);
     double volTest = calculateMeshVolume(testModel);
-    std::cout  << "Reference Volume: " << volRef << ", Test Volume: " << volTest << std::endl;
-    double volPreservation = (volTest / volRef) * 100.0;
+    metrics.volumePreservation = (volTest / volRef) * 100.0;
 
-    double isoDist = calculateIsometricDistortion(testModel, refModel);
-    double confDist = calculateConformalDistortion(testModel, refModel);
-
-    glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
-
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    refModel->shader(pShader, false);
-    refModel->draw(cam);
-    saveScreenshot("result_ref_model.png", SCR_WIDTH, SCR_HEIGHT);
-
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    testModel->shader(pShader, false);
-    testModel->draw(cam);
-    saveScreenshot("result_test_model.png", SCR_WIDTH, SCR_HEIGHT);
-
-    delete pShader; 
+    metrics.isometricError = calculateIsometricDistortion(testModel, refModel);
+    metrics.conformalError = calculateConformalDistortion(testModel, refModel);
 
     Vector minBound( 1e30f,  1e30f,  1e30f);
     Vector maxBound(-1e30f, -1e30f, -1e30f);
 
     double totalErrorSq = 0.0;
     double maxError = 0.0;
-    int maxErrorIdx = -1;
 
     for (int i = 0; i < vCount; ++i) {
         Vector vRef = refModel->getVertex(i);
@@ -241,35 +235,98 @@ void runEvaluation(GLFWwindow* window, std::string modelType, bool compare_gt = 
         maxBound.Z = std::max(maxBound.Z, vRef.Z);
 
         float dist = (vRef - vTest).length(); 
-        
         totalErrorSq += (double)dist * dist;
         if (dist > maxError) {
             maxError = dist;
-            maxErrorIdx = i;
         }
     }
 
     double mse = totalErrorSq / vCount;
-    double rmse = std::sqrt(mse);
+    metrics.rmse = std::sqrt(mse);
+    metrics.maxError = maxError;
 
     Vector diagonalVec = maxBound - minBound;
-    float diagonalLength = diagonalVec.length();
+    metrics.diagonalLength = diagonalVec.length();
+    metrics.relativeError = (metrics.rmse / metrics.diagonalLength) * 100.0;
 
-    double relativeError = (rmse / diagonalLength) * 100.0;
+    return metrics;
+}
 
-    std::cout << "Model Diagonal: " << diagonalLength << std::endl;
-    std::cout << "RMSE:           " << std::fixed << std::setprecision(6) << rmse << std::endl;
-    std::cout << "Max Error:      " << maxError << " (at vertex " << maxErrorIdx << ")" << std::endl;
-    std::cout << "Relative Error: " << relativeError << "%" << std::endl;
+void runEvaluation(GLFWwindow* window, std::string modelType, std::string modelPathArg, bool compare_gt = true) {
+    std::string assetDir = std::string(ASSET_DIRECTORY);
+    
+    std::vector<std::string> objFiles;
+    for (const auto& entry : std::filesystem::directory_iterator(assetDir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".obj") {
+            objFiles.push_back(entry.path().string());
+        }
+    }
+
+    if (objFiles.empty()) {
+        std::cout << "No .obj files found in " << assetDir << std::endl;
+        return;
+    }
+
+    std::cout << "Found " << objFiles.size() << " .obj files for evaluation\n" << std::endl;
+
+    // Accumulators for mean calculation
+    double sumDiagonal = 0.0, sumRMSE = 0.0, sumMaxError = 0.0, sumRelError = 0.0;
+    double sumExecTime = 0.0, sumVolPres = 0.0, sumIsoError = 0.0, sumConfError = 0.0;
+    int modelCount = 0;
+
+    for (const auto& modelPath : objFiles) {
+        std::cout << "Evaluating: " << modelPath << std::endl;
+        
+        try {
+            EvaluationMetrics m = evaluateSingleModel(window, modelType, modelPath, compare_gt);
+            
+            std::cout << "  Diagonal: " << m.diagonalLength << ", RMSE: " << m.rmse 
+                      << ", Relative Error: " << m.relativeError << "%" << std::endl;
+
+            sumDiagonal += m.diagonalLength;
+            sumRMSE += m.rmse;
+            sumMaxError += m.maxError;
+            sumRelError += m.relativeError;
+            sumExecTime += m.executionTime;
+            sumVolPres += m.volumePreservation;
+            sumIsoError += m.isometricError;
+            sumConfError += m.conformalError;
+            modelCount++;
+        } catch (const std::exception& e) {
+            std::cout << "  Error processing: " << e.what() << std::endl;
+        }
+    }
+
+    if (modelCount == 0) {
+        std::cout << "No models were successfully evaluated." << std::endl;
+        return;
+    }
+
+    double meanDiagonal = sumDiagonal / modelCount;
+    double meanRMSE = sumRMSE / modelCount;
+    double meanMaxError = sumMaxError / modelCount;
+    double meanRelError = sumRelError / modelCount;
+    double meanExecTime = sumExecTime / modelCount;
+    double meanVolPres = sumVolPres / modelCount;
+    double meanIsoError = sumIsoError / modelCount;
+    double meanConfError = sumConfError / modelCount;
+
+    std::cout << "\n========================================" << std::endl;
+    std::cout << "MEAN EVALUATION RESULTS (" << modelCount << " models)" << std::endl;
+    std::cout << "========================================" << std::endl;
+    std::cout << "Mean Model Diagonal: " << meanDiagonal << std::endl;
+    std::cout << "Mean RMSE:           " << std::fixed << std::setprecision(6) << meanRMSE << std::endl;
+    std::cout << "Mean Max Error:      " << meanMaxError << std::endl;
+    std::cout << "Mean Relative Error: " << meanRelError << "%" << std::endl;
 
     if (!compare_gt) {
-        std::cout << "\n--- ARAP Evaluation ---" << std::endl;
-        std::cout << "Execution Time:     " << duration.count() << " ms" << std::endl;
-        std::cout << "Volume Preservation: " << std::fixed << std::setprecision(2) << volPreservation << "%" << std::endl;
-        std::cout << "Isometric Error:     " << std::setprecision(6) << isoDist << " (avg scale drift)" << std::endl;
-        std::cout << "Conformal Error:     " << confDist << " degrees (avg angle drift)" << std::endl;
-        std::cout << "--------------------------------\n" << std::endl;
+        std::cout << "\n--- Mean ARAP Evaluation ---" << std::endl;
+        std::cout << "Mean Execution Time:     " << meanExecTime << " ms" << std::endl;
+        std::cout << "Mean Volume Preservation: " << std::fixed << std::setprecision(2) << meanVolPres << "%" << std::endl;
+        std::cout << "Mean Isometric Error:     " << std::setprecision(6) << meanIsoError << " (avg scale drift)" << std::endl;
+        std::cout << "Mean Conformal Error:     " << meanConfError << " degrees (avg angle drift)" << std::endl;
     }
+    std::cout << "========================================\n" << std::endl;
 }
 
 int main(int argc, char** argv) {
@@ -316,6 +373,7 @@ int main(int argc, char** argv) {
     std::string selectedType = "arap"; 
     bool isEvalMode = false;
     bool noGT = false;
+    std::string modelPathIn = "";
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--eval") {
@@ -324,12 +382,14 @@ int main(int argc, char** argv) {
             noGT = true;
         } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
             selectedType = arg;
+        } else {
+            modelPathIn = arg;
         }
     }
 
 
     if (isEvalMode) {
-        runEvaluation(window, selectedType, !noGT);
+        runEvaluation(window, selectedType, modelPathIn, !noGT);
         glfwTerminate();
         return 0;
     }
