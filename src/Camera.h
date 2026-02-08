@@ -74,6 +74,8 @@ public:
 
     void mouseInput( int x, int y, int Button, int State);
 
+    void scrollCallback(double xoffset, double yoffset);
+
     virtual void update(bool updateMouse = true);
     virtual const Engine::Matrix& getViewMatrix() const;
     virtual const void setViewMatrix(const Engine::Matrix& m);

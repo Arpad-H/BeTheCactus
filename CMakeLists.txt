@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
 
-# vcpkg toolchain – must be set before project()
 set(CMAKE_TOOLCHAIN_FILE
     "${CMAKE_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake"
     CACHE STRING "Vcpkg toolchain"
@@ -15,8 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS src/*.cpp)
 file(GLOB_RECURSE HEADER_FILES CONFIGURE_DEPENDS include/*.h include/*.hpp)
 
-# If you want to be explicit, you can still list important sources here,
-# but it’s not required if GLOBs already find everything.
+
 add_executable(${PROJECT_NAME}
     ${SRC_FILES}
     ${HEADER_FILES}

@@ -7,12 +7,22 @@
 #define _USE_MATH_DEFINES
 #include <math.h>
 
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+{
+    Camera* cam = static_cast<Camera*>(glfwGetWindowUserPointer(window));
+    if (cam)
+        cam->scrollCallback(xoffset, yoffset);
+}
 
 Camera::Camera(GLFWwindow *pWin) : m_Position(0.0f, 5.0f, 10.0f), m_Target(0.0f, 5.0f, 0.0f), m_Up(0.0f, 1.0f, 0.0f),
                                    m_LastMouseX(-1), m_LastMouseY(-1), m_Panning(0, 0, 0), m_Zoom(0, 0, 0),
                                    m_Rotation(0, 0, 0), WindowWidth(640), WindowHeight(480), pWindow(pWin) {
     if (pWindow)
+    {
         glfwGetWindowSize(pWindow, &WindowWidth, &WindowHeight);
+        glfwSetWindowUserPointer(pWindow, this);
+        glfwSetScrollCallback(pWindow, scroll_callback);
+    }
 
     m_ViewMatrix.identity();
     m_ProjMatrix.perspective((float) M_PI * 65.0f / 180.0f, (float) WindowWidth / (float) WindowHeight, 0.045f,
@@ -86,10 +96,10 @@ void Camera::mouseInput(int x, int y, int Button, int State)
 
             rotate(dx, dy);
         }
-        else if (Button == GLFW_MOUSE_BUTTON_MIDDLE)
-        {
-            zoom((float)(m_LastMouseY - y) * 0.01f);
-        }
+        // else if (Button == GLFW_MOUSE_BUTTON_MIDDLE)
+        // {
+        //     zoom((float)(m_LastMouseY - y) * 0.01f);
+        // }
     }
     else if (State == GLFW_RELEASE)
     {
@@ -110,7 +120,10 @@ void Camera::mouseInput(int x, int y, int Button, int State)
     m_LastMouseX = x;
     m_LastMouseY = y;
 }
-
+void Camera::scrollCallback(double xoffset, double yoffset)
+{
+    zoom((float)yoffset * 0.5f);
+}
 
 void Camera::pan(float dx, float dy) {
     // calculate panning-plane
@@ -124,16 +137,18 @@ void Camera::pan(float dx, float dy) {
 }
 
 void Camera::zoom(float dz) {
-    Vector aDir = m_Target - m_Position;
-    float Dist = aDir.length();
-    aDir.normalize();
+    const float minDist = 1.0f;
 
-    if (Dist - dz <= 1.0f) {
-        m_Zoom = aDir * (Dist - 1.0f);
-        return;
-    }
+    Vector dir = m_Target - (m_Position + m_Zoom); // include pending zoom in distance check
+    float dist = dir.length();
+    if (dist <= 1e-6f) return;
+    dir.normalize();
 
-    m_Zoom = aDir * dz;
+    float newDist = dist - dz;              // dz > 0 => zoom in
+    if (newDist < minDist) newDist = minDist;
+
+    float actualMove = dist - newDist;      // how much we *actually* moved after clamp
+    m_Zoom += dir * actualMove;
 }
 
 void Camera::rotate(float dx, float dy)
