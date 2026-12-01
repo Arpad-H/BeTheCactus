@@ -17,11 +17,19 @@ public:
     int getMaxIterations() const { return iterations(); }
 
 protected:
+    // For variants that add their own weights: loads the mesh but leaves the weights to the caller,
+    // which must call initializeWeights() (e.g. with computeARAPWeights() plus extra entries).
+    struct DeferWeights {};
+    EigenARAPModel(const char* ModelFile, bool FitSize, Vector initScale, DeferWeights);
+    void initializeWeights(const std::vector<Eigen::Triplet<float>>& triplets);
+    // Cotangent Laplacian entries of the merged mesh (off-diagonal -w_ij, diagonal sum of w_ij).
+    std::vector<Eigen::Triplet<float>> computeARAPWeights() const;
+    int weightNonZeros() const { return static_cast<int>(weights_Full.nonZeros()); }
+
     void solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) override;
     void onResetPositions() override;
 
 private:
-    std::vector<Eigen::Triplet<float>> computeARAPWeights() const;
     float computeCotan(const Vector& u, const Vector& v) const;
     void updateGlobalMatrix(const std::vector<uint8_t>& isConstrained);
     void computeLocalStep();

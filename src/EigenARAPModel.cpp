@@ -13,16 +13,26 @@ EigenARAPModel::EigenARAPModel(const char *ModelFile, bool FitSize, Vector initS
     setIterations(1);
     if (m_Rest.empty()) return;
 
-    m_CellRotations.assign(m_Rest.size(), Eigen::Matrix3f::Identity());
-
-    std::vector<Eigen::Triplet<float> > lCoefficients = computeARAPWeights();
-    weights_Full.resize(m_Rest.size(), m_Rest.size());
-    weights_Full.setFromTriplets(lCoefficients.begin(), lCoefficients.end());
-    weights_Full.makeCompressed();
-    buildEdgeData();
+    initializeWeights(computeARAPWeights());
 
     std::cout << "EigenARAPModel: " << m_Rest.size() << " solver vertices (" << getVertexCount()
               << " render vertices), weights nnz=" << weights_Full.nonZeros() << std::endl;
+}
+
+EigenARAPModel::EigenARAPModel(const char *ModelFile, bool FitSize, Vector initScale, DeferWeights)
+    : DeformableModel(ModelFile, FitSize, initScale)
+{
+    setIterations(1);
+}
+
+void EigenARAPModel::initializeWeights(const std::vector<Eigen::Triplet<float>>& triplets) {
+    m_CellRotations.assign(m_Rest.size(), Eigen::Matrix3f::Identity());
+
+    // Duplicate (i, j) entries are summed in the order the triplets are given.
+    weights_Full.resize(m_Rest.size(), m_Rest.size());
+    weights_Full.setFromTriplets(triplets.begin(), triplets.end());
+    weights_Full.makeCompressed();
+    buildEdgeData();
 }
 
 // Off-diagonal weights and rest-pose edge vectors never change: store them once, in the order the
