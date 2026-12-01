@@ -71,7 +71,8 @@ public:
 
     const SolveStats& lastSolveStats() const { return m_Stats; }
 
-    void updateMesh();  // upload the current positions to the GPU
+    // Upload the current positions and matching normals to the GPU (in place, no buffer re-creation).
+    void updateMesh();
 
 protected:
     // Deform with m_Cur already holding the target position of every constrained vertex.
@@ -91,8 +92,12 @@ private:
     void solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets);
     void syncRawPositions();
     void rebuildConstraintLists();
+    void computeRenderNormals();
 
     std::vector<int> m_RawToMerged;
+    std::vector<Vector> m_RawNormals;    // normals of the render vertices for the current positions
+    float m_NormalSign = 1.0f;           // +1 if the faces wind counter-clockwise w.r.t. the file's normals
+    bool m_HasRenderNormals = false;
     std::vector<int> m_MergedToRaw;      // first raw index of each merged vertex
     std::vector<Vector> m_RawCur;        // current positions of the render vertices
     std::vector<uint8_t> m_Locked, m_Movable;

@@ -52,6 +52,10 @@ public:
     void addHighlight(float value = 1.0f);
     void end();
 
+    // Rewrites the positions (and the normals, if given and the buffer has them) of a buffer built
+    // with begin()/end() in place: one glBufferSubData, no new VBO/VAO. Sizes must equal vertexCount().
+    bool updatePositions(const std::vector<Vector>& positions, const std::vector<Vector>* normals);
+
     void activate();
     void deactivate();
 
@@ -91,8 +95,11 @@ private:
     std::vector<Vector> Texcoord2;
     std::vector<Vector> Texcoord3;
     std::vector<Vector> InstancePositions;
-    std::vector<float> Highlights; 
+    std::vector<float> Highlights;
  //   std::vector<Matrix> InstanceRotations;
+    std::vector<float> Data;          // interleaved copy of the GPU buffer
+    unsigned int FloatsPerVertex = 0;
+    int NormalOffset = -1;            // offset of the normal within a vertex (floats), -1 if none
     unsigned int ActiveAttributes;
     bool WithinBeginBlock;
     GLuint VBO;

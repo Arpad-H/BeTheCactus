@@ -56,6 +56,36 @@ void DeformableModel::mergeVertices() {
     m_RawCur = vertices;
     m_Locked.assign(m_Rest.size(), 0);
     m_Movable.assign(m_Rest.size(), 0);
+
+    // Normals are recomputed from the deformed positions. Check once which face winding matches
+    // the normals the mesh came with, so the recomputed ones point the same way.
+    const auto& fileNormals = pMeshes[0].VB.normals();
+    m_HasRenderNormals = !vertices.empty() && fileNormals.size() == vertices.size();
+    if (m_HasRenderNormals) {
+        m_RawNormals.assign(vertices.size(), Vector(0, 0, 0));
+        computeRenderNormals();
+        double agreement = 0.0;
+        for (std::size_t i = 0; i < fileNormals.size(); ++i) agreement += m_RawNormals[i].dot(fileNormals[i]);
+        if (agreement < 0.0) m_NormalSign = -1.0f;
+    }
+}
+
+// Area-weighted vertex normals over the render mesh's own triangles: render vertices that assimp
+// split for flat shading keep their face normal, shared (smooth) vertices get a smooth normal.
+void DeformableModel::computeRenderNormals() {
+    const auto& indices = pMeshes[0].IB.getIndices();
+    std::fill(m_RawNormals.begin(), m_RawNormals.end(), Vector(0, 0, 0));
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        const unsigned int a = indices[t], b = indices[t + 1], c = indices[t + 2];
+        const Vector faceNormal = (m_RawCur[b] - m_RawCur[a]).cross(m_RawCur[c] - m_RawCur[a]);  // |n| = 2 * area
+        m_RawNormals[a] += faceNormal;
+        m_RawNormals[b] += faceNormal;
+        m_RawNormals[c] += faceNormal;
+    }
+    for (Vector& n : m_RawNormals) {
+        const float len = n.length();
+        n = len > 0.0f ? n * (m_NormalSign / len) : Vector(0, 1, 0);
+    }
 }
 
 Vector DeformableModel::getVertex(int rawIndex) const {
@@ -206,15 +236,6 @@ void DeformableModel::syncRawPositions() {
 
 void DeformableModel::updateMesh() {
     if (MeshCount == 0) return;
-    VertexBuffer& vb = pMeshes[0].VB;
-    // begin() clears the buffer's arrays, so keep copies of the attributes that do not change
-    std::vector<Vector> normals = vb.normals();
-    std::vector<Vector> tex0 = vb.texcoord0();
-    vb.begin();
-    for (std::size_t i = 0; i < m_RawCur.size(); ++i) {
-        if (i < normals.size()) vb.addNormal(normals[i]);
-        if (i < tex0.size()) vb.addTexcoord0(tex0[i].X, tex0[i].Y, tex0[i].Z);
-        vb.addVertex(m_RawCur[i]);
-    }
-    vb.end();
+    if (m_HasRenderNormals) computeRenderNormals();
+    pMeshes[0].VB.updatePositions(m_RawCur, m_HasRenderNormals ? &m_RawNormals : nullptr);
 }

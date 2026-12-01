@@ -181,172 +181,99 @@ void VertexBuffer::end()
     }
 
 
-    GLuint ElementSize = 4 * sizeof(float) +
-        ((ActiveAttributes & NORMAL) ? 4 * sizeof(float) : 0) +
-        ((ActiveAttributes & COLOR) ? 4 * sizeof(float) : 0) +
-        ((ActiveAttributes & TEXCOORD0) ? 3 * sizeof(float) : 0) +
-        ((ActiveAttributes & TEXCOORD1) ? 3 * sizeof(float) : 0) +
-        ((ActiveAttributes & TEXCOORD2) ? 3 * sizeof(float) : 0) +
-        ((ActiveAttributes & TEXCOORD3) ? 3 * sizeof(float) : 0) +
-        ((ActiveAttributes & INSTANCEPOS) ? 4 * sizeof(float) : 0)+
-        ((ActiveAttributes & HIGHLIGHT) ? sizeof(float) : 0);
-                      //  ((ActiveAttributes & INSTANCEROT) ? 16 * sizeof(float) : 0);
+    // Interleaved layout per vertex: position (4 floats), then the optional attributes in this order.
+    FloatsPerVertex = 4 +
+        ((ActiveAttributes & NORMAL) ? 4 : 0) +
+        ((ActiveAttributes & COLOR) ? 4 : 0) +
+        ((ActiveAttributes & TEXCOORD0) ? 3 : 0) +
+        ((ActiveAttributes & TEXCOORD1) ? 3 : 0) +
+        ((ActiveAttributes & TEXCOORD2) ? 3 : 0) +
+        ((ActiveAttributes & TEXCOORD3) ? 3 : 0) +
+        ((ActiveAttributes & INSTANCEPOS) ? 4 : 0) +
+        ((ActiveAttributes & HIGHLIGHT) ? 1 : 0);
+    NormalOffset = (ActiveAttributes & NORMAL) ? 4 : -1;
+    const GLuint ElementSize = FloatsPerVertex * sizeof(float);
 
-    GLuint BufferSize = (GLuint)Vertices.size() * ElementSize;
-
-    char* ByteBuf = new char[BufferSize];
-    assert(ByteBuf);
-    float* Buffer = (float*)ByteBuf;
-
-    --Buffer;
-    for( unsigned long i = 0; i<VertexCount; ++i )
+    // Keep a CPU copy of the interleaved data so positions/normals can be rewritten in place later.
+    Data.assign(static_cast<size_t>(VertexCount) * FloatsPerVertex, 0.0f);
+    for (unsigned int i = 0; i < VertexCount; ++i)
     {
-        *(++Buffer) = Vertices[i].X;
-        *(++Buffer) = Vertices[i].Y;
-        *(++Buffer) = Vertices[i].Z;
-        *(++Buffer) = 1.0f;
-
-        if(ActiveAttributes&NORMAL)
-        {
-            *(++Buffer) = Normals[i].X;
-            *(++Buffer) = Normals[i].Y;
-            *(++Buffer) = Normals[i].Z;
-            *(++Buffer) = 0.0f;
-        }
-        if(ActiveAttributes&COLOR)
-        {
-            *(++Buffer) = Colors[i].R;
-            *(++Buffer) = Colors[i].G;
-            *(++Buffer) = Colors[i].B;
-            *(++Buffer) = 1.0f;
-        }
-        if(ActiveAttributes&TEXCOORD0)
-        {
-            *(++Buffer) = Texcoord0[i].X;
-            *(++Buffer) = Texcoord0[i].Y;
-            *(++Buffer) = Texcoord0[i].Z;
-        }
-        if(ActiveAttributes&TEXCOORD1)
-        {
-            *(++Buffer) = Texcoord1[i].X;
-            *(++Buffer) = Texcoord1[i].Y;
-            *(++Buffer) = Texcoord1[i].Z;
-        }
-        if(ActiveAttributes&TEXCOORD2)
-        {
-            *(++Buffer) = Texcoord2[i].X;
-            *(++Buffer) = Texcoord2[i].Y;
-            *(++Buffer) = Texcoord2[i].Z;
-        }
-        if(ActiveAttributes&TEXCOORD3)
-        {
-            *(++Buffer) = Texcoord3[i].X;
-            *(++Buffer) = Texcoord3[i].Y;
-            *(++Buffer) = Texcoord3[i].Z;
-        }
-        if (ActiveAttributes & INSTANCEPOS) {
-            *(++Buffer) = InstancePositions[i].X;
-            *(++Buffer) = InstancePositions[i].Y;
-            *(++Buffer) = InstancePositions[i].Z;
-            *(++Buffer) = 1.0f;
-        }
-        if(ActiveAttributes & HIGHLIGHT) { *(++Buffer)=Highlights[i]; }
-
-      /*  if (ActiveAttributes & INSTANCEROT) {
-            // Interleave matrix data
-            for (int row = 0; row < 4; ++row)
-                for (int col = 0; col < 4; ++col)
-                    *(++Buffer) = InstanceRotations[i].m[row * 4 + col];
-        }*/
-
+        float* out = &Data[static_cast<size_t>(i) * FloatsPerVertex];
+        int k = 0;
+        out[k++] = Vertices[i].X; out[k++] = Vertices[i].Y; out[k++] = Vertices[i].Z; out[k++] = 1.0f;
+        if (ActiveAttributes & NORMAL)      { out[k++] = Normals[i].X; out[k++] = Normals[i].Y; out[k++] = Normals[i].Z; out[k++] = 0.0f; }
+        if (ActiveAttributes & COLOR)       { out[k++] = Colors[i].R; out[k++] = Colors[i].G; out[k++] = Colors[i].B; out[k++] = 1.0f; }
+        if (ActiveAttributes & TEXCOORD0)   { out[k++] = Texcoord0[i].X; out[k++] = Texcoord0[i].Y; out[k++] = Texcoord0[i].Z; }
+        if (ActiveAttributes & TEXCOORD1)   { out[k++] = Texcoord1[i].X; out[k++] = Texcoord1[i].Y; out[k++] = Texcoord1[i].Z; }
+        if (ActiveAttributes & TEXCOORD2)   { out[k++] = Texcoord2[i].X; out[k++] = Texcoord2[i].Y; out[k++] = Texcoord2[i].Z; }
+        if (ActiveAttributes & TEXCOORD3)   { out[k++] = Texcoord3[i].X; out[k++] = Texcoord3[i].Y; out[k++] = Texcoord3[i].Z; }
+        if (ActiveAttributes & INSTANCEPOS) { out[k++] = InstancePositions[i].X; out[k++] = InstancePositions[i].Y; out[k++] = InstancePositions[i].Z; out[k++] = 1.0f; }
+        if (ActiveAttributes & HIGHLIGHT)   { out[k++] = Highlights[i]; }
+        assert(k == static_cast<int>(FloatsPerVertex));
     }
-    assert(  ((uintptr_t)++Buffer-(uintptr_t)ByteBuf)== BufferSize );
 
     glGenBuffers (1, &VBO);
     glBindBuffer (GL_ARRAY_BUFFER, VBO);
-    glBufferData (GL_ARRAY_BUFFER, BufferSize, ByteBuf, GL_STATIC_DRAW);
+    glBufferData (GL_ARRAY_BUFFER, Data.size() * sizeof(float), Data.data(), GL_DYNAMIC_DRAW);
 
-    delete [] ByteBuf;
-
+    // Every attribute has a fixed shader location, independent of which other attributes exist
+    // (PhongShader: 0 position, 1 normal, 2 texcoord, 3 highlight).
+    enum : GLuint { LocPosition = 0, LocNormal = 1, LocTexcoord0 = 2, LocHighlight = 3, LocColor = 4,
+                    LocTexcoord1 = 5, LocTexcoord2 = 6, LocTexcoord3 = 7, LocInstancePos = 8 };
     GLuint Offset = 0;
-    GLuint Index = 0;
+    auto attribute = [&](GLuint location, GLint components) {
+        glEnableVertexAttribArray(location);
+        glVertexAttribPointer(location, components, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
+        Offset += components * sizeof(float);
+    };
     glGenVertexArrays(1, &VAO);
     glBindVertexArray (VAO);
-    glEnableVertexAttribArray (Index);
-    glVertexAttribPointer(Index++, 4, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-    Offset += 4*sizeof(float);
-
-    if(ActiveAttributes&NORMAL)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 4, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 4*sizeof(float);
-    }
-    if(ActiveAttributes&COLOR)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 4, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 4*sizeof(float);
-    }
-    if(ActiveAttributes&TEXCOORD0)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 3, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 3*sizeof(float);
-    }
-    if(ActiveAttributes&TEXCOORD1)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 3, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 3*sizeof(float);
-    }
-    if(ActiveAttributes&TEXCOORD2)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 3, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 3*sizeof(float);
-    }
-    if(ActiveAttributes&TEXCOORD3)
-    {
-        glEnableVertexAttribArray (Index);
-        glVertexAttribPointer(Index++, 3, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        Offset += 3*sizeof(float);
-    }
+    attribute(LocPosition, 4);
+    if (ActiveAttributes & NORMAL)    attribute(LocNormal, 4);
+    if (ActiveAttributes & COLOR)     attribute(LocColor, 4);
+    if (ActiveAttributes & TEXCOORD0) attribute(LocTexcoord0, 3);
+    if (ActiveAttributes & TEXCOORD1) attribute(LocTexcoord1, 3);
+    if (ActiveAttributes & TEXCOORD2) attribute(LocTexcoord2, 3);
+    if (ActiveAttributes & TEXCOORD3) attribute(LocTexcoord3, 3);
     if (ActiveAttributes & INSTANCEPOS) {
-        glEnableVertexAttribArray(Index);
-        glVertexAttribPointer(Index, 4, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-        glVertexAttribDivisor(Index, 1);
-        Index++;
-        Offset += 4 * sizeof(float);
+        attribute(LocInstancePos, 4);
+        glVertexAttribDivisor(LocInstancePos, 1);
     }
-
-   /* if (ActiveAttributes & INSTANCEROT) {
-        // Configure matrix components as 4 vec 4s
-        for (int col = 0; col < 4; ++col) {
-            glEnableVertexAttribArray(Index);
-            glVertexAttribPointer(Index, 4, GL_FLOAT, GL_FALSE, ElementSize, BUFFER_OFFSET(Offset));
-            glVertexAttribDivisor(Index, 1);
-            Offset += 4 * sizeof(float);
-            Index++;
-        }
-    }*/
-    if(ActiveAttributes & HIGHLIGHT)
-    {
-        glEnableVertexAttribArray(3); // NON-NEGOTIABLE
-        glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,ElementSize,BUFFER_OFFSET(Offset));
-        Offset+=sizeof(float);
+    if (ActiveAttributes & HIGHLIGHT) {
+        attribute(LocHighlight, 1);
+    } else {
+        glDisableVertexAttribArray(LocHighlight);
+        glVertexAttrib1f(LocHighlight, 0.0f);
     }
-    else
-    {
-        glDisableVertexAttribArray(3);
-        glVertexAttrib1f(3,0.0f);
-    }
-
 
     BuffersInitialized = true;
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER,0);
+}
+
+bool VertexBuffer::updatePositions(const std::vector<Vector>& positions, const std::vector<Vector>* normals)
+{
+    if (!BuffersInitialized || positions.size() != VertexCount)
+        return false;
+    const bool writeNormals = normals && NormalOffset >= 0 && normals->size() == VertexCount;
+    for (unsigned int i = 0; i < VertexCount; ++i)
+    {
+        float* v = &Data[static_cast<size_t>(i) * FloatsPerVertex];
+        v[0] = positions[i].X; v[1] = positions[i].Y; v[2] = positions[i].Z;
+        if (writeNormals)
+        {
+            float* n = v + NormalOffset;
+            n[0] = (*normals)[i].X; n[1] = (*normals)[i].Y; n[2] = (*normals)[i].Z;
+        }
+    }
+    Vertices = positions;
+    if (writeNormals) Normals = *normals;
+
+    glBindBuffer(GL_ARRAY_BUFFER, VBO);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, Data.size() * sizeof(float), Data.data());
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    return true;
 }
 
 void VertexBuffer::activate()
