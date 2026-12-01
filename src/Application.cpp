@@ -63,7 +63,7 @@ static bool intersectRayPlane(
             pModel = new ARAPModel(string.c_str(), false, Vector(5, 5, 5));
             break;
     }
-    pModel->shader(pPhongShader, true);
+    pModel->shader(pPhongShader, false);  // the Application owns (and frees) its shaders
     Models.push_back(pModel);
     return pModel;
 }
