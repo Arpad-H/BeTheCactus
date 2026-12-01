@@ -22,6 +22,7 @@
 #include <iomanip>
 #include <variant>
 #include <filesystem>
+#include "AssetPath.h"
 
 struct EvaluationMetrics {
     double diagonalLength = 0.0;
@@ -33,8 +34,6 @@ struct EvaluationMetrics {
     double isometricError = 0.0;
     double conformalError = 0.0;
 };
-
-#define ASSET_DIRECTORY "../assets/"
 
 // Settings
 
@@ -253,17 +252,17 @@ EvaluationMetrics evaluateSingleModel(GLFWwindow* window, const std::string& mod
 }
 
 void runEvaluation(GLFWwindow* window, std::string modelType, std::string modelPathArg, bool compare_gt = true) {
-    std::string assetDir = std::string(ASSET_DIRECTORY);
-    
+    const std::string& assetDirectory = assetDir();
+
     std::vector<std::string> objFiles;
-    for (const auto& entry : std::filesystem::directory_iterator(assetDir)) {
+    for (const auto& entry : std::filesystem::directory_iterator(assetDirectory)) {
         if (entry.is_regular_file() && entry.path().extension() == ".obj") {
             objFiles.push_back(entry.path().string());
         }
     }
 
     if (objFiles.empty()) {
-        std::cout << "No .obj files found in " << assetDir << std::endl;
+        std::cout << "No .obj files found in " << assetDirectory << std::endl;
         return;
     }
 

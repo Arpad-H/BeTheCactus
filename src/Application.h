@@ -21,7 +21,7 @@
 #include "Shaders/PhongShader.h"
 #include "Shaders/PointShader.h"
 #include "Shaders/VertexColorShader.h"
-#define ASSET_DIRECTORY "../assets/"
+#include "AssetPath.h"
 class UIManager;
 
 enum class DragOwner
@@ -105,7 +105,7 @@ private:
     void performBoxSelection();
 
     ARAP_Model arapModel = STANDARD;
-    std::string objectPath = ASSET_DIRECTORY "cactus.obj";
+    std::string objectPath = assetPath("cactus.obj");
     int windowWidth, windowHeight;
     std::vector<int> selectedIndices;
 

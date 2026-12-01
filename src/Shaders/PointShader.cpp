@@ -1,10 +1,10 @@
 ﻿
-#define ASSET_DIRECTORY "../assets/"
 #include <GL/glew.h>
 #include "PointShader.h"
+#include "../AssetPath.h"
 
 PointShader::PointShader() : Col(1.0f,0.0f,0.0f),PointSize(5.0f) {
-    ShaderProgram = load( ASSET_DIRECTORY "pointShader.vert", ASSET_DIRECTORY "constantFragmentShader.frag" );
+    ShaderProgram = load( assetPath("pointShader.vert").c_str(), assetPath("constantFragmentShader.frag").c_str() );
 
     ColorLoc = glGetUniformLocation(ShaderProgram, "Color");
     assert(ColorLoc>=0);

@@ -26,6 +26,7 @@ set(ARAP_SOURCES
     src/AEARAPModel.cpp
     src/ARAPModel.cpp
     src/Application.cpp
+    src/AssetPath.cpp
     src/BaseModel.cpp
     src/Camera.cpp
     src/Color.cpp
@@ -53,6 +54,7 @@ set(ARAP_HEADERS
     src/AEARAPModel.h
     src/ARAPModel.h
     src/Application.h
+    src/AssetPath.h
     src/BaseModel.h
     src/Camera.h
     src/Color.h
@@ -77,6 +79,10 @@ set(ARAP_HEADERS
 )
 
 add_executable(${PROJECT_NAME} ${ARAP_SOURCES} ${ARAP_HEADERS})
+
+# Default asset location, so the program finds assets/ from any working directory.
+# Override at runtime with the ARAP_ASSET_DIR environment variable (see src/AssetPath.h).
+target_compile_definitions(${PROJECT_NAME} PRIVATE ARAP_ASSET_DIR_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/assets/")
 
 # dependencies (vcpkg)
 find_package(glfw3 CONFIG REQUIRED)

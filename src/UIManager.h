@@ -5,7 +5,6 @@
 #include <imgui.h>
 
 #include "Application.h"
-#define ASSET_DIRECTORY "../assets/"
 class Application;
 class UIManager {
 

@@ -1,0 +1,87 @@
+#include "AssetPath.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <system_error>
+#include <vector>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+fs::path executableDir() {
+#if defined(_WIN32)
+    std::vector<wchar_t> buf(MAX_PATH);
+    for (;;) {
+        DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (n == 0) return {};
+        if (n < buf.size()) return fs::path(std::wstring(buf.data(), n)).parent_path();
+        buf.resize(buf.size() * 2);
+    }
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buf(size + 1, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+    return fs::path(buf.data()).parent_path();
+#else
+    std::error_code ec;
+    fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path() : exe.parent_path();
+#endif
+}
+
+// The default model doubles as a marker that a directory really holds the assets.
+bool looksLikeAssetDir(const fs::path& dir) {
+    std::error_code ec;
+    return !dir.empty() && fs::is_regular_file(dir / "cactus.obj", ec);
+}
+
+std::string resolveAssetDir() {
+    std::vector<fs::path> candidates;
+    if (const char* env = std::getenv("ARAP_ASSET_DIR"); env && *env) candidates.emplace_back(env);
+#ifdef ARAP_ASSET_DIR_DEFAULT
+    candidates.emplace_back(ARAP_ASSET_DIR_DEFAULT);
+#endif
+    if (fs::path exe = executableDir(); !exe.empty()) {
+        candidates.push_back(exe / "assets");
+        candidates.push_back(exe.parent_path() / "assets");
+        candidates.push_back(exe.parent_path().parent_path() / "assets");
+    }
+    candidates.emplace_back("../assets");
+    candidates.emplace_back("assets");
+
+    for (const fs::path& c : candidates) {
+        if (looksLikeAssetDir(c)) {
+            std::string dir = c.lexically_normal().generic_string();
+            if (dir.empty() || dir.back() != '/') dir += '/';
+            return dir;
+        }
+    }
+    std::cerr << "Warning: asset directory not found; set ARAP_ASSET_DIR to the project's assets/ folder.\n";
+    return "../assets/";
+}
+
+}  // namespace
+
+const std::string& assetDir() {
+    static const std::string dir = resolveAssetDir();
+    return dir;
+}
+
+std::string assetPath(const std::string& relativePath) {
+    return assetDir() + relativePath;
+}

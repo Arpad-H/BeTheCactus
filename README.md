@@ -17,7 +17,7 @@ Always build the **Release** configuration: an unoptimized build makes the ARAP 
 ```bash
 cmake -S . -B build                  # CMAKE_BUILD_TYPE defaults to Release
 cmake --build build --config Release -j
-cd build && ./ARAP-Visualizer
+./build/ARAP-Visualizer
 ```
 
 ### Windows (Visual Studio 2022 or newer)
@@ -25,10 +25,12 @@ cd build && ./ARAP-Visualizer
 ```powershell
 cmake -S . -B build
 cmake --build build --config Release
-cd build; .\Release\ARAP-Visualizer.exe
+.\build\Release\ARAP-Visualizer.exe
 ```
 
-The Visual Studio generator ignores `CMAKE_BUILD_TYPE`: without `--config Release`, `cmake --build` produces an unoptimized Debug build. Run the program from the build directory so that `../assets/` is found.
+The Visual Studio generator ignores `CMAKE_BUILD_TYPE`: without `--config Release`, `cmake --build` produces an unoptimized Debug build.
+
+The program finds the `assets/` folder from any working directory: the build records the source tree's `assets/` path, and an `assets/` folder next to the executable also works. To use a different folder, set the `ARAP_ASSET_DIR` environment variable.
 
 ## Different ARAP classes
 

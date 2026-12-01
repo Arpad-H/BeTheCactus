@@ -5,18 +5,19 @@
 #include <filesystem>
 
 #include "Texture.h"
+#include "AssetPath.h"
 
 
 UIManager::UIManager() {
-    const Texture *shadedViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "shadedView.png");
+    const Texture *shadedViewButtonTex = Texture::LoadShared(assetPath("shadedView.png").c_str());
     shadedIconID = (intptr_t) shadedViewButtonTex->getTextureID();
-    const Texture *wireframeViewButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showWireframe.png");
+    const Texture *wireframeViewButtonTex = Texture::LoadShared(assetPath("showWireframe.png").c_str());
     showWireframeIconID = (intptr_t) wireframeViewButtonTex->getTextureID();
-    const Texture *flatShadedButtonTex = Texture::LoadShared(ASSET_DIRECTORY "flatShaded.png");
+    const Texture *flatShadedButtonTex = Texture::LoadShared(assetPath("flatShaded.png").c_str());
     flatShadedIconID = (intptr_t) flatShadedButtonTex->getTextureID();
-    const Texture *showVertsButtonTex = Texture::LoadShared(ASSET_DIRECTORY "showVertex.png");
+    const Texture *showVertsButtonTex = Texture::LoadShared(assetPath("showVertex.png").c_str());
     showVertexIconID = (intptr_t) showVertsButtonTex->getTextureID();
-    const Texture *noShadingButtonTex = Texture::LoadShared(ASSET_DIRECTORY "closedEye.png");
+    const Texture *noShadingButtonTex = Texture::LoadShared(assetPath("closedEye.png").c_str());
     noShadingIconID = (intptr_t) noShadingButtonTex->getTextureID();
 
     scanAssetDirectory();
@@ -28,7 +29,7 @@ UIManager::~UIManager() {
 void UIManager::scanAssetDirectory() {
     g_ObjFiles.clear();
 
-    for (const auto &entry: std::filesystem::directory_iterator(ASSET_DIRECTORY)) {
+    for (const auto &entry: std::filesystem::directory_iterator(assetDir())) {
         if (entry.is_regular_file() && entry.path().extension() == ".obj") {
             g_ObjFiles.push_back(entry.path().filename().string());
         }
@@ -50,7 +51,7 @@ void UIManager::showModelSelection() {
             if (ImGui::Selectable(g_ObjFiles[i].c_str(), selected)) {
                 selectedIndex = i;
 
-                std::string fullPath = std::string(ASSET_DIRECTORY) + g_ObjFiles[i];
+                std::string fullPath = assetPath(g_ObjFiles[i]);
                 application->loadModel(fullPath);
             }
 
