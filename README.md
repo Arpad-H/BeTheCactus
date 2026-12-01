@@ -8,7 +8,7 @@ cd ARAP_Visualizer
 # already cloned without submodules? run: git submodule update --init
 ```
 
-The first configure builds every dependency from source (about 15 minutes on a 6-core laptop). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
+The first configure builds every dependency from source (about 12 minutes on a 6-core laptop). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
 
 Always build the **Release** configuration: an unoptimized build makes the ARAP solvers 50–150× slower. When the compiler supports OpenMP (MSVC, GCC, or Clang with libomp), the rotation-fitting steps run on all cores; otherwise they run serially.
 

@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <cstring>
 
-#include "FreeImage.h"
+#include <stb_image.h>
 
 Texture* Texture::pDefaultTex = NULL;
 Texture::SharedTexMap Texture::SharedTextures;
@@ -115,75 +115,29 @@ bool Texture::isValid() const
 
 bool Texture::load( const char* Filename)
 {
-    FREE_IMAGE_FORMAT ImageFormat = FreeImage_GetFileType(Filename, 0);
-    if(ImageFormat == FIF_UNKNOWN)
-        ImageFormat = FreeImage_GetFIFFromFilename(Filename);
-
-    if(ImageFormat == FIF_UNKNOWN)
-    {
-//        std::cout << "Warning: Unkown texture format: " << Filename << std::endl;
+    // 4 channels: RGBA rows from top to bottom, alpha 255 for images without alpha
+    // (the same layout the previous FreeImage-based loader produced).
+    int width = 0, height = 0, channelsInFile = 0;
+    unsigned char* data = stbi_load(Filename, &width, &height, &channelsInFile, 4);
+    if (data == NULL)
         return false;
-    }
-
-    FIBITMAP* pBitmap = FreeImage_Load( ImageFormat, Filename);
-
-    if(pBitmap==NULL)
-    {
-   //     std::cout << "Warning: Unable to open texture image " << Filename << std::endl;
-        return false;
-    }
-
-    FREE_IMAGE_TYPE Type = FreeImage_GetImageType(pBitmap);
-    assert(Type==FIT_BITMAP);
-
-    unsigned int Width = FreeImage_GetWidth(pBitmap);
-    unsigned int Height = FreeImage_GetHeight(pBitmap);
-    unsigned int bpp = FreeImage_GetBPP(pBitmap);
-    assert(bpp==32||bpp==16||bpp==24);
-
-    unsigned char* data = new unsigned char[Width* Height*4];
-    unsigned char* dataPtr = data-1;
-
-    if(data==NULL)
-    {
-        FreeImage_Unload(pBitmap);
-        return false;
-    }
-
-
-    RGBQUAD c;
-    for( unsigned int i=0; i<Height; ++i)
-        for( unsigned int j=0; j<Width; ++j)
-        {
-            FreeImage_GetPixelColor(pBitmap, j, Height-i-1, &c);
-            *(++dataPtr) = c.rgbRed;
-            *(++dataPtr) = c.rgbGreen;
-            *(++dataPtr) = c.rgbBlue;
-            if(bpp==32)
-                *(++dataPtr) = c.rgbReserved;
-            else
-                *(++dataPtr) = 255;
-        }
-
-    FreeImage_Unload(pBitmap);
 
     if( m_pImage )
         delete m_pImage;
-
-    m_pImage = createImage(data, Width, Height);
+    m_pImage = createImage(data, width, height);
 
     glGenTextures(1, &m_TextureID);
-
     glBindTexture(GL_TEXTURE_2D, m_TextureID);
-    glTexImage2D(GL_TEXTURE_2D, 0,GL_RGBA, Width, Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    glTexImage2D(GL_TEXTURE_2D, 0,GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
     glGenerateMipmap(GL_TEXTURE_2D);
+
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    delete [] data;
+    stbi_image_free(data);
     return true;
 }
 

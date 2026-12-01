@@ -12,7 +12,7 @@
       ]
     },
     "assimp",
-    "freeimage",
+    "stb",
     "eigen3",
     "libigl"
   ],

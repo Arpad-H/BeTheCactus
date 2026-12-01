@@ -11,7 +11,6 @@
 #include "EigenARAPModel.h"
 #include "AEARAPModel.h"
 #include "SRARAPDeformer.h"
-#include "FreeImage.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/ConstantShader.h"
@@ -329,7 +328,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    FreeImage_Initialise();
     // create window
     if (!glfwInit()) {
         fprintf(stderr, "ERROR: could not start GLFW3\n");

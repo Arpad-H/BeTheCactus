@@ -37,6 +37,7 @@ set(ARAP_SOURCES
     src/Model.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
+    src/StbImage.cpp
     src/Texture.cpp
     src/TransformGizmo.cpp
     src/UIManager.cpp
@@ -89,7 +90,7 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
-find_package(freeimage CONFIG REQUIRED)
+find_package(Stb REQUIRED)
 find_package(Eigen3 CONFIG REQUIRED)
 find_package(libigl CONFIG REQUIRED)
 
@@ -99,10 +100,11 @@ target_link_libraries(${PROJECT_NAME}
     imgui::imgui
     assimp::assimp
     GLEW::GLEW
-    freeimage::FreeImage
     igl::igl_core
     Eigen3::Eigen
 )
+# stb is header-only (stb_image loads the UI icons and material textures, see src/StbImage.cpp)
+target_include_directories(${PROJECT_NAME} PRIVATE ${Stb_INCLUDE_DIR})
 
 # The ARAP local steps (per-vertex / per-triangle rotation fitting) run in parallel with OpenMP
 # when the compiler supports it (MSVC: /openmp, GCC: -fopenmp). Without it they run serially.
