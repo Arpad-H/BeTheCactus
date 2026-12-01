@@ -1,39 +1,18 @@
 #include "SRARAPDeformer.h"
-#include <iostream>
-#include <Eigen/Dense>
-#include <Eigen/Sparse>
+
 #include <Eigen/SVD>
-#include <vector>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <iostream>
 #include <unordered_map>
 #include <unordered_set>
-#include <numeric>
-#include <array>
-
-SRARAPDeformer::SRARAPDeformer()
-    : Model(), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_TotalArea(0.0f)
-{}
 
 SRARAPDeformer::SRARAPDeformer(const char* path, bool FitSize, Vector initScale)
-    : Model(path, FitSize, initScale), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_TotalArea(0.0f)
+    : DeformableModel(path, FitSize, initScale), m_Alpha(0.01f), m_LocalRelaxations(2), m_TotalArea(0.0f)
 {
-    initializeARAP();
-}
-
-SRARAPDeformer::~SRARAPDeformer() {}
-
-void SRARAPDeformer::initializeARAP() {
-    if (MeshCount == 0) return;
-
-    const auto& vertices = pMeshes[0].VB.vertices();
-    m_OriginalVertices = vertices;
-    m_CurrentVertices = vertices;
-
-    mergeDuplicateVertices();
-
-    m_CleanOriginalVertices = m_CleanVertices;
-    m_CleanCurrentVertices = m_CleanVertices;
+    setIterations(10);
+    if (m_Rest.empty()) return;
 
     buildTriangleData();
     buildTriangleAdjacency();
@@ -49,54 +28,39 @@ void SRARAPDeformer::initializeARAP() {
     buildVertexLaplacian();
 }
 
-void SRARAPDeformer::mergeDuplicateVertices() {
-    const auto& vertices = pMeshes[0].VB.vertices();
-    const auto& indices = pMeshes[0].IB.getIndices();
-    const int n = static_cast<int>(vertices.size());
+void SRARAPDeformer::onResetPositions() {
+    for (auto& R : m_TriangleRotations) R = Eigen::Matrix3f::Identity();
+}
 
-    std::unordered_map<std::string, int> vertexMap;
-    m_VertexMapToClean.resize(n);
-    m_CleanVertices.clear();
-
-    const float epsilon = 1e-6f;
-
-    for (int i = 0; i < n; ++i) {
-        int xi = static_cast<int>(std::round(vertices[i].X / epsilon));
-        int yi = static_cast<int>(std::round(vertices[i].Y / epsilon));
-        int zi = static_cast<int>(std::round(vertices[i].Z / epsilon));
-        std::string key = std::to_string(xi) + "_" + std::to_string(yi) + "_" + std::to_string(zi);
-
-        auto it = vertexMap.find(key);
-        if (it != vertexMap.end()) {
-            m_VertexMapToClean[i] = it->second;
-        } else {
-            int newIndex = static_cast<int>(m_CleanVertices.size());
-            vertexMap[key] = newIndex;
-            m_VertexMapToClean[i] = newIndex;
-            m_CleanVertices.push_back(vertices[i]);
-        }
+void SRARAPDeformer::solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) {
+    using Clock = std::chrono::steady_clock;
+    auto t0 = Clock::now();
+    updateGlobalMatrix(isConstrained);
+    auto t1 = Clock::now();
+    for (int iter = 0; iter < m_Iterations; ++iter) {
+        for (int localIter = 0; localIter < m_LocalRelaxations; ++localIter) computeLocalStep();
+        computeGlobalStep();
     }
-
-    m_CleanIndices.clear();
-    for (size_t i = 0; i < indices.size(); ++i) {
-        m_CleanIndices.push_back(m_VertexMapToClean[indices[i]]);
-    }
+    auto t2 = Clock::now();
+    m_Stats.setupMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    m_Stats.iterateMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    m_Stats.refactored = true;
 }
 
 void SRARAPDeformer::buildTriangleData() {
-    int numTriangles = static_cast<int>(m_CleanIndices.size() / 3);
+    int numTriangles = static_cast<int>(m_Tris.size() / 3);
     m_Triangles.resize(numTriangles);
 
     for (int t = 0; t < numTriangles; ++t) {
         TriangleData& tri = m_Triangles[t];
         
-        tri.vertexIndices[0] = m_CleanIndices[t * 3 + 0];
-        tri.vertexIndices[1] = m_CleanIndices[t * 3 + 1];
-        tri.vertexIndices[2] = m_CleanIndices[t * 3 + 2];
+        tri.vertexIndices[0] = m_Tris[t * 3 + 0];
+        tri.vertexIndices[1] = m_Tris[t * 3 + 1];
+        tri.vertexIndices[2] = m_Tris[t * 3 + 2];
 
-        const Vector& v0 = m_CleanVertices[tri.vertexIndices[0]];
-        const Vector& v1 = m_CleanVertices[tri.vertexIndices[1]];
-        const Vector& v2 = m_CleanVertices[tri.vertexIndices[2]];
+        const Vector& v0 = m_Rest[tri.vertexIndices[0]];
+        const Vector& v1 = m_Rest[tri.vertexIndices[1]];
+        const Vector& v2 = m_Rest[tri.vertexIndices[2]];
 
         Vector e1 = v1 - v0;
         Vector e2 = v2 - v0;
@@ -156,41 +120,8 @@ void SRARAPDeformer::buildTriangleAdjacency() {
     }
 }
 
-void SRARAPDeformer::clearSelection()
-{
-    m_FixedIndicesClean.clear();
-}
-
-const std::vector<int>& SRARAPDeformer::getMovableIndices() const {
-    return movableIndices;
-}
-
-const std::vector<int>& SRARAPDeformer::getLockedIndices() const {
-    return lockedIndices;
-}
-
-void SRARAPDeformer::setVertexMovable(int index) {
-    movableIndices.push_back(index);
-}
-
-Eigen::MatrixXf& SRARAPDeformer::getVertexPositions() {
-    if (m_V_Render.rows() != (int)m_CurrentVertices.size()) {
-        m_V_Render.resize(m_CurrentVertices.size(), 3);
-    }
-    for (int i = 0; i < (int)m_CurrentVertices.size(); ++i) {
-        m_V_Render(i, 0) = m_CurrentVertices[i].X;
-        m_V_Render(i, 1) = m_CurrentVertices[i].Y;
-        m_V_Render(i, 2) = m_CurrentVertices[i].Z;
-    }
-    return m_V_Render;
-}
-
-void SRARAPDeformer::setVertexLocked(int index) {
-    lockedIndices.push_back(index);
-}
-
 void SRARAPDeformer::buildVertexLaplacian() {
-    int numVerts = static_cast<int>(m_CleanVertices.size());
+    int numVerts = static_cast<int>(m_Rest.size());
     std::vector<Eigen::Triplet<float>> triplets;
 
     for (int t = 0; t < static_cast<int>(m_Triangles.size()); ++t) {
@@ -221,26 +152,23 @@ void SRARAPDeformer::buildVertexLaplacian() {
     m_WeightMatrix.makeCompressed();
 }
 
-void SRARAPDeformer::updateGlobalMatrix() {
+void SRARAPDeformer::updateGlobalMatrix(const std::vector<uint8_t>& isConstrained) {
     m_GlobalToReduced.clear();
     m_ReducedToGlobal.clear();
-    m_GlobalToReduced.resize(m_CleanVertices.size());
+    m_GlobalToReduced.resize(m_Rest.size());
 
     int numFreeVerts = 0;
-    for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
-        bool isFixed = std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), (int)i) != m_FixedIndicesClean.end();
-        bool isHandle = std::find(m_HandleIndicesClean.begin(), m_HandleIndicesClean.end(), (int)i) != m_HandleIndicesClean.end();
-
-        if (isFixed || isHandle) {
+    for (size_t i = 0; i < m_Rest.size(); ++i) {
+        if (isConstrained[i]) {
             m_GlobalToReduced[i] = -1;
         } else {
             m_GlobalToReduced[i] = numFreeVerts++;
-            m_ReducedToGlobal.push_back(i);
+            m_ReducedToGlobal.push_back(static_cast<int>(i));
         }
     }
 
     std::vector<Eigen::Triplet<float>> reducedTriplets;
-    for (int i = 0; i < static_cast<int>(m_CleanVertices.size()); ++i) {
+    for (int i = 0; i < static_cast<int>(m_Rest.size()); ++i) {
         if (m_GlobalToReduced[i] == -1) continue;
         for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(m_WeightMatrix, i); it; ++it) {
             int j = it.col();
@@ -268,13 +196,13 @@ void SRARAPDeformer::computeLocalStep() {
         Eigen::Matrix3f membraneTerm = Eigen::Matrix3f::Zero();
         int v[3] = { tri.vertexIndices[0], tri.vertexIndices[1], tri.vertexIndices[2] };
         
-        Eigen::Vector3f p01 = (m_CleanOriginalVertices[v[1]] - m_CleanOriginalVertices[v[0]]).toEigenVector();
-        Eigen::Vector3f p12 = (m_CleanOriginalVertices[v[2]] - m_CleanOriginalVertices[v[1]]).toEigenVector();
-        Eigen::Vector3f p20 = (m_CleanOriginalVertices[v[0]] - m_CleanOriginalVertices[v[2]]).toEigenVector();
+        Eigen::Vector3f p01 = (m_Rest[v[1]] - m_Rest[v[0]]).toEigenVector();
+        Eigen::Vector3f p12 = (m_Rest[v[2]] - m_Rest[v[1]]).toEigenVector();
+        Eigen::Vector3f p20 = (m_Rest[v[0]] - m_Rest[v[2]]).toEigenVector();
 
-        Eigen::Vector3f q01 = (m_CleanCurrentVertices[v[1]] - m_CleanCurrentVertices[v[0]]).toEigenVector();
-        Eigen::Vector3f q12 = (m_CleanCurrentVertices[v[2]] - m_CleanCurrentVertices[v[1]]).toEigenVector();
-        Eigen::Vector3f q20 = (m_CleanCurrentVertices[v[0]] - m_CleanCurrentVertices[v[2]]).toEigenVector();
+        Eigen::Vector3f q01 = (m_Cur[v[1]] - m_Cur[v[0]]).toEigenVector();
+        Eigen::Vector3f q12 = (m_Cur[v[2]] - m_Cur[v[1]]).toEigenVector();
+        Eigen::Vector3f q20 = (m_Cur[v[0]] - m_Cur[v[2]]).toEigenVector();
 
         membraneTerm += tri.cotanWeights[2] * p01 * q01.transpose();
         membraneTerm += tri.cotanWeights[0] * p12 * q12.transpose();
@@ -308,9 +236,9 @@ void SRARAPDeformer::computeGlobalStep() {
         const TriangleData& tri = m_Triangles[t];
         const Eigen::Matrix3f& Rt = m_TriangleRotations[t];
         int v0 = tri.vertexIndices[0], v1 = tri.vertexIndices[1], v2 = tri.vertexIndices[2];
-        Eigen::Vector3f p01 = (m_CleanOriginalVertices[v1] - m_CleanOriginalVertices[v0]).toEigenVector();
-        Eigen::Vector3f p12 = (m_CleanOriginalVertices[v2] - m_CleanOriginalVertices[v1]).toEigenVector();
-        Eigen::Vector3f p20 = (m_CleanOriginalVertices[v0] - m_CleanOriginalVertices[v2]).toEigenVector();
+        Eigen::Vector3f p01 = (m_Rest[v1] - m_Rest[v0]).toEigenVector();
+        Eigen::Vector3f p12 = (m_Rest[v2] - m_Rest[v1]).toEigenVector();
+        Eigen::Vector3f p20 = (m_Rest[v0] - m_Rest[v2]).toEigenVector();
         float w01 = 0.5f * tri.cotanWeights[2], w12 = 0.5f * tri.cotanWeights[0], w20 = 0.5f * tri.cotanWeights[1];
 
         auto addToRhs = [&](int vIdx, const Eigen::Vector3f& val) {
@@ -325,7 +253,7 @@ void SRARAPDeformer::computeGlobalStep() {
         auto addFixed = [&](int vFree, int vFixed, float w) {
             int rFree = m_GlobalToReduced[vFree];
             if (rFree != -1 && m_GlobalToReduced[vFixed] == -1){
-                b.row(rFree) += (w * m_CleanCurrentVertices[vFixed].toEigenVector()).transpose();
+                b.row(rFree) += (w * m_Cur[vFixed].toEigenVector()).transpose();
             }
         };
 
@@ -337,86 +265,11 @@ void SRARAPDeformer::computeGlobalStep() {
     Eigen::MatrixXf solution = m_Solver.solve(b);
     for (int i = 0; i < numFree; ++i) {
         int gIdx = m_ReducedToGlobal[i];
-        m_CleanCurrentVertices[gIdx] = Vector(solution(i, 0), solution(i, 1), solution(i, 2));
+        m_Cur[gIdx] = Vector(solution(i, 0), solution(i, 1), solution(i, 2));
     }
-}
-
-void SRARAPDeformer::updateMesh() {
-    if (MeshCount == 0) return;
-    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) 
-        m_CurrentVertices[i] = m_CleanCurrentVertices[m_VertexMapToClean[i]];
-
-    VertexBuffer& vb = pMeshes[0].VB;
-    std::vector<Vector> normals = vb.normals(), tex0 = vb.texcoord0();
-    vb.begin();
-    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
-        if (i < normals.size()) vb.addNormal(normals[i]);
-        if (i < tex0.size()) vb.addTexcoord0(tex0[i].X, tex0[i].Y, tex0[i].Z);
-        vb.addVertex(m_CurrentVertices[i]);
-    }
-    vb.end();
-}
-
-void SRARAPDeformer::deformWithARAP(int handleIndex, const Vector& handleTarget) {
-    if (handleIndex < 0 || handleIndex >= (int)m_OriginalVertices.size()) return;
-    
-    int handleCleanIndex = m_VertexMapToClean[handleIndex];
-    
-    Vector delta = handleTarget - m_CleanCurrentVertices[handleCleanIndex];
-    
-    m_FixedIndicesClean.clear();
-    for (int idx : lockedIndices) {
-        int cleanIdx = m_VertexMapToClean[idx];
-        if (std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), cleanIdx) == m_FixedIndicesClean.end()) {
-            m_FixedIndicesClean.push_back(cleanIdx);
-        }
-    }
-    
-    m_HandleIndicesClean.clear();
-    for (int idx : movableIndices) {
-        int cleanIdx = m_VertexMapToClean[idx];
-        m_HandleIndicesClean.push_back(cleanIdx);
-        m_CleanCurrentVertices[cleanIdx] = m_CleanCurrentVertices[cleanIdx] + delta;
-    }
-    
-    if (m_HandleIndicesClean.empty()) {
-        m_HandleIndicesClean.push_back(handleCleanIndex);
-        m_CleanCurrentVertices[handleCleanIndex] = handleTarget;
-    }
-
-    updateGlobalMatrix();
-
-    for (int iter = 0; iter < m_MaxIterations; ++iter) {
-        for (int localIter = 0; localIter < m_LocalRelaxations; ++localIter) computeLocalStep();
-        computeGlobalStep();
-    }
-    
-    updateMesh();
-}
-
-void SRARAPDeformer::selectVertex(int index) {
-    if (index < 0 || index >= (int)m_OriginalVertices.size()) return;
-    int cleanIdx = m_VertexMapToClean[index];
-    if (std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), cleanIdx) == m_FixedIndicesClean.end())
-        m_FixedIndicesClean.push_back(cleanIdx);
-}
-
-void SRARAPDeformer::resetVertices() {
-    m_CleanCurrentVertices = m_CleanOriginalVertices;
-    for (auto& R : m_TriangleRotations) R = Eigen::Matrix3f::Identity();
-    m_FixedIndicesClean.clear();
-    updateMesh();
 }
 
 float SRARAPDeformer::computeCotan(const Vector& u, const Vector& v) const {
     float dot = u.dot(v), crossLen = (u.cross(v)).length();
     return (crossLen < 1e-9f) ? 0.0f : std::clamp(dot / crossLen, -1e6f, 1e6f);
-}
-
-Vector SRARAPDeformer::getVertex(int index) const {
-    return (index >= 0 && index < (int)m_CurrentVertices.size()) ? m_CurrentVertices[index] : Vector(0, 0, 0);
-}
-
-int SRARAPDeformer::getVertexCount() const {
-    return static_cast<int>(m_CurrentVertices.size());
 }

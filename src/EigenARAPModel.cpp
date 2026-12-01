@@ -1,225 +1,65 @@
 #include "EigenARAPModel.h"
-#include <iostream>
-#include <Eigen/Dense>
-#include <Eigen/Sparse>
+
 #include <Eigen/SVD>
-#include <vector>
 #include <algorithm>
+#include <cassert>
+#include <chrono>
 #include <cmath>
-#include <unordered_map>
-#include <numeric>
+#include <iostream>
 
 EigenARAPModel::EigenARAPModel(const char *ModelFile, bool FitSize, Vector initScale)
-    : Model(ModelFile, FitSize, initScale)
+    : DeformableModel(ModelFile, FitSize, initScale)
 {
-    initializeARAP();
-}
+    setIterations(1);
+    if (m_Rest.empty()) return;
 
-EigenARAPModel::~EigenARAPModel() {
-}
-
-void EigenARAPModel::mergeDuplicateVertices() {
-    const auto &vertices = pMeshes[0].VB.vertices();
-    const auto &indices = pMeshes[0].IB.getIndices();
-
-    const int n = static_cast<int>(vertices.size());
-
-    std::unordered_map<std::string, int> vertexMap;
-    m_VertexMapToClean.resize(n);
-    m_CleanVertices.clear();
-
-    const float epsilon = 1e-6f;
-
-    for (int i = 0; i < n; ++i) {
-        int xi = static_cast<int>(std::round(vertices[i].X / epsilon));
-        int yi = static_cast<int>(std::round(vertices[i].Y / epsilon));
-        int zi = static_cast<int>(std::round(vertices[i].Z / epsilon));
-        std::string key = std::to_string(xi) + "_" + std::to_string(yi) + "_" + std::to_string(zi);
-
-        auto it = vertexMap.find(key);
-        if (it != vertexMap.end()) {
-            m_VertexMapToClean[i] = it->second;
-        } else {
-            int newIndex = static_cast<int>(m_CleanVertices.size());
-            vertexMap[key] = newIndex;
-            m_VertexMapToClean[i] = newIndex;
-            m_CleanVertices.push_back(vertices[i]);
-        }
-    }
-
-    m_CleanIndices.clear();
-    m_CleanIndices.reserve(indices.size());
-    for (size_t i = 0; i < indices.size(); ++i) {
-        m_CleanIndices.push_back(m_VertexMapToClean[indices[i]]);
-    }
-}
-
-void EigenARAPModel::initializeFixedVertices() {
-    // 1. CLEAR previous constraints. Start fresh.
-    m_FixedIndicesClean.clear();
-
-    // 2. Only use vertices the USER has explicitly locked.
-    // No automatic "bottom 10" logic anymore.
-    if (!lockedIndices.empty()) {
-        for (int idx: lockedIndices) {
-            if (idx >= 0 && idx < static_cast<int>(m_VertexMapToClean.size())) {
-                int cleanIdx = m_VertexMapToClean[idx];
-                m_FixedIndicesClean.push_back(cleanIdx);
-            }
-        }
-
-        // Remove potential duplicates in the clean list
-        std::sort(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end());
-        m_FixedIndicesClean.erase(std::unique(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end()),
-                                  m_FixedIndicesClean.end());
-    }
-
-    std::cout << "ARAP Initialized with " << m_FixedIndicesClean.size() << " fixed vertices as anchors." << std::endl;
-}
-
-void EigenARAPModel::initializeARAP() {
-    if (MeshCount == 0) return;
-
-    const auto &vertices = pMeshes[0].VB.vertices();
-    m_OriginalVertices = vertices;
-    m_CurrentVertices = vertices;
-
-    mergeDuplicateVertices();
-
-    m_CleanOriginalVertices = m_CleanVertices;
-    m_CleanCurrentVertices = m_CleanVertices;
-
-    initializeFixedVertices();
-
-    m_CellRotations.resize(m_CleanVertices.size());
-    for (auto &R: m_CellRotations) {
-        R = Eigen::Matrix3f::Identity();
-    }
+    m_CellRotations.assign(m_Rest.size(), Eigen::Matrix3f::Identity());
 
     std::vector<Eigen::Triplet<float> > lCoefficients = computeARAPWeights();
-
-    weights_Full.resize(m_CleanVertices.size(), m_CleanVertices.size());
+    weights_Full.resize(m_Rest.size(), m_Rest.size());
     weights_Full.setFromTriplets(lCoefficients.begin(), lCoefficients.end());
     weights_Full.makeCompressed();
 
-    std::cout << "weights_Full nnz=" << weights_Full.nonZeros() << std::endl;
-    std::cout << "avg nnz/row = " << (float) weights_Full.nonZeros() / vertices.size() <<
-            " (should be ~6 as this is the #constraints per vertex)" << std::endl;
-
-    std::cout << "ARAP initialized with " << m_CurrentVertices.size() << " vertices." << std::endl;
+    std::cout << "EigenARAPModel: " << m_Rest.size() << " solver vertices (" << getVertexCount()
+              << " render vertices), weights nnz=" << weights_Full.nonZeros() << std::endl;
 }
 
-void EigenARAPModel::selectVertex(int index) {
-    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size())) return;
+void EigenARAPModel::onResetPositions() {
+    std::fill(m_CellRotations.begin(), m_CellRotations.end(), Eigen::Matrix3f::Identity());
+}
 
-    int cleanIndex = m_VertexMapToClean[index];
-
-    if (isFixedClean(cleanIndex)) return;
-    if (!isSelectedClean(cleanIndex)) {
-        m_SelectedIndicesClean.push_back(cleanIndex);
+void EigenARAPModel::solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) {
+    using Clock = std::chrono::steady_clock;
+    auto t0 = Clock::now();
+    updateGlobalMatrix(isConstrained);
+    auto t1 = Clock::now();
+    for (int i = 0; i < m_Iterations; i++) {
+        computeLocalStep();
+        computeGlobalStep();
     }
+    auto t2 = Clock::now();
+    m_Stats.setupMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    m_Stats.iterateMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    m_Stats.refactored = true;
 }
 
-void EigenARAPModel::setVertexMovable(int index) {
-    movableIndices.push_back(index);
-}
-
-void EigenARAPModel::setVertexLocked(int index) {
-    if (std::find(lockedIndices.begin(), lockedIndices.end(), index) == lockedIndices.end()) {
-        lockedIndices.push_back(index);
-    }
-
-
-    if (m_CleanVertices.empty()) return;
-
-    // apply the lock
-    if (index >= 0 && index < static_cast<int>(m_VertexMapToClean.size())) {
-        int cleanIdx = m_VertexMapToClean[index];
-
-        // Check if already fixed in the solver to avoid redundant matrix rebuilds
-        bool alreadyFixed = false;
-        for (int f: m_FixedIndicesClean) {
-            if (f == cleanIdx) {
-                alreadyFixed = true;
-                break;
-            }
-        }
-
-        if (!alreadyFixed) {
-            m_FixedIndicesClean.push_back(cleanIdx);
-
-            updateGlobalMatrix();
-
-            updateMesh();
-        }
-    }
-}
-
-void EigenARAPModel::deselectVertex(int index) {
-
-    auto it = std::find(lockedIndices.begin(), lockedIndices.end(), index);
-    if (it != lockedIndices.end()) lockedIndices.erase(it);
-    if (m_CleanVertices.empty()) return;
-
-    if (index >= 0 && index < static_cast<int>(m_VertexMapToClean.size()))
-    {
-        int cleanIdx = m_VertexMapToClean[index];
-        auto cleanIt = std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), cleanIdx);
-        if (cleanIt != m_FixedIndicesClean.end())
-        {
-            m_FixedIndicesClean.erase(cleanIt);
-            updateGlobalMatrix();
-            updateMesh();
-        }
-    }
-}
-
-void EigenARAPModel::clearSelection() {
-    m_SelectedIndicesClean.clear();
-}
-
-bool EigenARAPModel::isSelected(int index) const {
-    if (index < 0 || index >= static_cast<int>(m_VertexMapToClean.size())) return false;
-    int cleanIndex = m_VertexMapToClean[index];
-    return isSelectedClean(cleanIndex);
-}
-
-bool EigenARAPModel::isSelectedClean(int cleanIndex) const {
-    if (m_SelectedIndicesClean.empty()) return false;
-    return std::find(m_SelectedIndicesClean.begin(), m_SelectedIndicesClean.end(), cleanIndex)
-           != m_SelectedIndicesClean.end();
-}
-
-bool EigenARAPModel::isFixedClean(int cleanIndex) const {
-    return std::find(m_FixedIndicesClean.begin(), m_FixedIndicesClean.end(), cleanIndex)
-           != m_FixedIndicesClean.end();
-}
-
-const std::vector<int> &EigenARAPModel::getMovableIndices() const {
-    return movableIndices;
-}
-
-const std::vector<int> &EigenARAPModel::getLockedIndices() const {
-    return lockedIndices;
-}
-
-void EigenARAPModel::updateGlobalMatrix() {
+void EigenARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstrained) {
     globalToReduced.clear();
     reducedToGlobal.clear();
-    globalToReduced.resize(m_CleanVertices.size());
+    globalToReduced.resize(m_Rest.size());
 
     int numFreeVerts = 0;
-    for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
-        if (isSelectedClean(i) || isFixedClean(i)) {
+    for (size_t i = 0; i < m_Rest.size(); ++i) {
+        if (isConstrained[i]) {
             globalToReduced[i] = -1;
         } else {
             globalToReduced[i] = numFreeVerts++;
-            reducedToGlobal.push_back(i);
+            reducedToGlobal.push_back(static_cast<int>(i));
         }
     }
 
     std::vector<Eigen::Triplet<float> > reducedTriplets;
-    for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
+    for (size_t i = 0; i < m_Rest.size(); ++i) {
         if (globalToReduced[i] == -1) continue;
 
         for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it) {
@@ -238,7 +78,7 @@ void EigenARAPModel::updateGlobalMatrix() {
     std::cout << "Reduced Laplacian-Beltrami stats:" << std::endl;
     std::cout << "L: " << L.rows() << "x" << L.cols()
             << " nnz=" << L.nonZeros() << "\n";
-    std::cout << "selected=" << m_SelectedIndicesClean.size()
+    std::cout << "constrained=" << (m_Rest.size() - numFreeVerts)
             << " free=" << numFreeVerts << "\n";
 
     solver.compute(L);
@@ -249,7 +89,7 @@ void EigenARAPModel::updateGlobalMatrix() {
 
 void EigenARAPModel::computeLocalStep() {
 #pragma omp parallel for
-    for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
+    for (size_t i = 0; i < m_Rest.size(); ++i) {
         Eigen::Matrix3f covarianceMatrix = Eigen::Matrix3f::Zero();
 
         for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it) {
@@ -258,8 +98,8 @@ void EigenARAPModel::computeLocalStep() {
             if (j == i) continue;
 
             float weight = -it.value(); // Off-diagonal weights are negative
-            auto e_i_j = (m_CleanOriginalVertices[i] - m_CleanOriginalVertices[j]).toEigenVector();
-            auto e_i_j_prime = (m_CleanCurrentVertices[i] - m_CleanCurrentVertices[j]).toEigenVector();
+            auto e_i_j = (m_Rest[i] - m_Rest[j]).toEigenVector();
+            auto e_i_j_prime = (m_Cur[i] - m_Cur[j]).toEigenVector();
 
             covarianceMatrix += weight * e_i_j * e_i_j_prime.transpose();
         }
@@ -290,7 +130,7 @@ void EigenARAPModel::computeGlobalStep() {
     Eigen::VectorXf b_y = Eigen::VectorXf::Zero(numFree);
     Eigen::VectorXf b_z = Eigen::VectorXf::Zero(numFree);
 
-    for (size_t i = 0; i < m_CleanVertices.size(); ++i) {
+    for (size_t i = 0; i < m_Rest.size(); ++i) {
         if (globalToReduced[i] == -1) continue; // Skip constrained vertices
 
         int reducedIndex = globalToReduced[i];
@@ -305,11 +145,11 @@ void EigenARAPModel::computeGlobalStep() {
             // If j is constrained, move its contribution to RHS
             if (globalToReduced[j] == -1) {
                 // Use current position of constrained vertex
-                rhs += weight * m_CleanCurrentVertices[j].toEigenVector();
+                rhs += weight * m_Cur[j].toEigenVector();
             }
 
             // Add rotation term (always)
-            auto e_i_j = (m_CleanOriginalVertices[i] - m_CleanOriginalVertices[j]).toEigenVector();
+            auto e_i_j = (m_Rest[i] - m_Rest[j]).toEigenVector();
             Eigen::Matrix3f R = m_CellRotations[i] + m_CellRotations[j];
             rhs += (weight / 2.0f) * R * e_i_j;
         }
@@ -324,101 +164,13 @@ void EigenARAPModel::computeGlobalStep() {
     Eigen::VectorXf p_prime_y = solver.solve(b_y);
     Eigen::VectorXf p_prime_z = solver.solve(b_z);
 
-    // Update free vertices in clean mesh
+    // Update free vertices
     for (int i = 0; i < numFree; ++i) {
         size_t globalIndex = reducedToGlobal[i];
-        m_CleanCurrentVertices[globalIndex].X = p_prime_x[i];
-        m_CleanCurrentVertices[globalIndex].Y = p_prime_y[i];
-        m_CleanCurrentVertices[globalIndex].Z = p_prime_z[i];
+        m_Cur[globalIndex].X = p_prime_x[i];
+        m_Cur[globalIndex].Y = p_prime_y[i];
+        m_Cur[globalIndex].Z = p_prime_z[i];
     }
-}
-
-void EigenARAPModel::updateMesh() {
-    if (MeshCount == 0) return;
-
-    // Map clean vertices back to original vertex buffer
-    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
-        int cleanIdx = m_VertexMapToClean[i];
-        m_CurrentVertices[i] = m_CleanCurrentVertices[cleanIdx];
-    }
-
-    VertexBuffer &vb = pMeshes[0].VB;
-
-    std::vector<Vector> normals = vb.normals();
-    std::vector<Color> colors = vb.colors();
-    std::vector<Vector> tex0 = vb.texcoord0();
-
-    vb.begin();
-
-    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
-        if (i < normals.size()) vb.addNormal(normals[i]);
-
-        if (isSelected(static_cast<int>(i))) {
-            vb.addColor(Color(1.0f, 0.0f, 0.0f));
-        } else {
-            vb.addColor(Color(1.0f, 1.0f, 1.0f));
-        }
-
-        if (i < tex0.size()) vb.addTexcoord0(tex0[i].X, tex0[i].Y, tex0[i].Z);
-
-        vb.addVertex(m_CurrentVertices[i]);
-    }
-
-    vb.end();
-}
-
-Eigen::MatrixXf &EigenARAPModel::getVertexPositions() {
-    if (m_V_Render.rows() != m_CurrentVertices.size()) {
-        m_V_Render.resize(m_CurrentVertices.size(), 3);
-    }
-
-    for (int i = 0; i < m_CurrentVertices.size(); ++i) {
-        m_V_Render(i, 0) = m_CurrentVertices[i].X;
-        m_V_Render(i, 1) = m_CurrentVertices[i].Y;
-        m_V_Render(i, 2) = m_CurrentVertices[i].Z;
-    }
-    return m_V_Render;
-}
-
-void EigenARAPModel::deformWithARAP(int handleIndex, const Vector &handleTarget) {
-    if (handleIndex < 0 || handleIndex >= static_cast<int>(m_OriginalVertices.size()))
-        return;
-
-    m_SelectedIndicesClean.clear();
-    int handleCleanIndex = m_VertexMapToClean[handleIndex];
-
-    if (isFixedClean(handleCleanIndex))
-        return;
-
-    m_CleanCurrentVertices[handleCleanIndex] = handleTarget;
-
-    if (!isSelectedClean(handleCleanIndex)) {
-        m_SelectedIndicesClean.push_back(handleCleanIndex);
-    }
-
-    updateGlobalMatrix();
-
-    for (int i = 0; i < m_maxIterations; i++) {
-        computeLocalStep();
-        computeGlobalStep();
-    }
-    updateMesh();
-}
-
-void EigenARAPModel::resetVertices() {
-    if (m_CleanOriginalVertices.empty())
-        return;
-
-    m_CleanCurrentVertices = m_CleanOriginalVertices;
-
-    for (auto &R: m_CellRotations) {
-        R = Eigen::Matrix3f::Identity();
-    }
-
-    clearSelection();
-    updateMesh();
-
-    std::cout << "ARAP vertices reset to original positions." << std::endl;
 }
 
 float EigenARAPModel::computeCotan(const Vector &u, const Vector &v) const {
@@ -433,9 +185,8 @@ float EigenARAPModel::computeCotan(const Vector &u, const Vector &v) const {
 }
 
 std::vector<Eigen::Triplet<float> > EigenARAPModel::computeARAPWeights() const {
-    // Use clean mesh for weight computation
-    const auto &vertices = m_CleanVertices;
-    const auto &indices = m_CleanIndices;
+    const auto &vertices = m_Rest;
+    const auto &indices = m_Tris;
     std::vector<Eigen::Triplet<float> > coefficients;
 
     for (size_t i = 0; i < indices.size(); i += 3) {
@@ -482,16 +233,3 @@ std::vector<Eigen::Triplet<float> > EigenARAPModel::computeARAPWeights() const {
     }
     return coefficients;
 }
-
-Vector EigenARAPModel::getVertex(int index) const {
-    if (index >= 0 && index < static_cast<int>(m_CurrentVertices.size())) {
-        return m_CurrentVertices[index];
-    }
-    return Vector(0, 0, 0);
-}
-
-int EigenARAPModel::getVertexCount() const {
-    return static_cast<int>(m_CurrentVertices.size());
-}
-
-

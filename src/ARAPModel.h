@@ -1,62 +1,30 @@
 #ifndef ARAP_VISUALIZER_ARAPMODEL_H
 #define ARAP_VISUALIZER_ARAPMODEL_H
 
-#include "Model.h"
-#include <vector>
-#include "Ray.h"
+#include <cassert>  // libigl's header-only sources use assert() without including it
 #include <Eigen/Core>
 #include <igl/arap.h>
 #include <memory>
+#include <vector>
 
+#include "DeformableModel.h"
 
-class ARAPModel : public Model {
+// Reference ARAP implementation using libigl (spokes energy), on the same merged mesh and
+// constraints as the other variants.
+class ARAPModel : public DeformableModel {
 public:
     ARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
-    virtual ~ARAPModel();
 
-    void selectVertex(int index) override;
-    void deselectVertex(int index);
-    void clearSelection() override;
-    bool isSelected(int index) const;
-    Vector getVertex(int index) const override;
-    void updateMesh() override;
-    void resetVertices() override;
-    int getVertexCount() const override;
-    bool isFixed(int index) const;
-    const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
-    void deformWithARAP(int handleIndex, const Vector& handleTarget) override;
-    const std::vector<int>& getMovableIndices() const override;
-    const std::vector<int>& getLockedIndices() const override;
-    void setVertexMovable(int index) override;
-    void setVertexLocked(int index) override;
-    Eigen::MatrixXf& getVertexPositions() override;
-    
-    int getTriangleCount() const override { return (int)m_F.rows(); }
-    
-    Triangle getTriangle(int index) const override {
-        return { m_F(index, 0), m_F(index, 1), m_F(index, 2) };
-    }
-
-    std::vector<int> m_vertexMapToARAP;
+protected:
+    void solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) override;
+    void onResetPositions() override;
 
 private:
-    void initializeARAP();
-
-    std::vector<Vector> m_CurrentVertices;
-    std::vector<Vector> m_OriginalVertices;
-    std::vector<int> m_SelectedIndices;
-    std::vector<int> m_FixedIndices;
-    std::vector<int> m_MovableIndices;
-    std::vector<int> m_LockedIndices;
-    
     std::unique_ptr<igl::ARAPData> m_arapData;
-    
-    Eigen::MatrixXd m_V;   // original positions (n x 3)
-    Eigen::MatrixXd m_U;   // deformed positions (n x 3)
+
+    Eigen::MatrixXd m_V;   // rest positions (n x 3)
+    Eigen::MatrixXd m_U;   // deformed positions (n x 3), also the initial guess of the next solve
     Eigen::MatrixXi m_F;   // faces (m x 3)
-    Eigen::VectorXi m_b;   // constrained vertex indices
-    Eigen::MatrixXd m_bc;  // target positions for constraints (|b| x 3)
-    Eigen::MatrixXf m_V_Render;  // for getVertexPositions()
 };
 
 #endif

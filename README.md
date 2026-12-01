@@ -34,21 +34,41 @@ The program finds the `assets/` folder from any working directory: the build rec
 
 ## Different ARAP classes
 
-The ```EigenARAPModel``` class is our custom ARAP implementation without any additional libraries (excpet Eigen and some standard c++ stuff). 
-The ```SRARAPDeformer``` implements an ARAP variant for smooth rotation.
-The ```ARAPModel``` class is our reference ARAP implementation using ```libigl```. 
+All variants derive from `DeformableModel`. It merges render vertices that share a position (meshes are split at normal and UV seams) into one solver vertex and keeps the fixed and movable vertex sets, so every variant handles constraints the same way in the GUI and in the evaluation.
+
+- `EigenARAPModel` is our ARAP implementation (Eigen and the C++ standard library only).
+- `SRARAPDeformer` implements an ARAP variant with smooth rotations.
+- `AEARAPModel` is ARAP with additional edges between nearby vertices.
+- `ARAPModel` is the reference ARAP implementation using `libigl`.
 
 ## How to use the project
 
-You can select different rendering styles from the menu.
-When left clicking on (or close to a vertex), you can select it and by clicking on another position right after, you can move it there.
-Pressing 'r' clears the state and moves everything back to the original position.
+Pick the mesh and the ARAP variant in the "Model Selection" window and the rendering style in the "Shading Model" window.
 
-Further, the used ARAP variant can be specified in this way ```./ARAP-Visalizer arap``` with ```arap``` being the libgl test implementation, ```eigen``` being our implementation, ```sr``` being the smooth rotation ARAP variant and ```ae``` being the additional edges ARAP variant. IMPORTANT NOTE: when nothing is specified, it will default to ```arap```.
+To deform the mesh:
 
-There is also an evaluation mode, which can be triggered by running ```./ARAP-Visualizer --eval```. It prints the RMSE and max error between the ground truth implementation and our implemenation and saves two output frames. The graphical interface is disabled in this mode.
+1. Click **Fixed** in the "Mark Vertex Actions" window, then drag a box with the left mouse button around the vertices that must stay in place (drawn red).
+2. Click **Movable**, then drag a box around the vertices you want to move (drawn green). A transform gizmo appears at their centre.
+3. Drag one of the gizmo's axes with the left mouse button. The movable vertices follow the gizmo, the fixed ones stay put, and the rest of the mesh deforms as rigidly as possible.
 
-You can further add a ```--no-gt``` flag to compute execution time, volume preservation, isometric error (change in edge length) and conformal error (angle preservation) between the gt mesh and the deformed mesh.
+**Deselect** removes vertices from both sets. Hold the right mouse button to orbit the camera and use the scroll wheel to zoom. Press `r` to move the mesh back to its rest pose and clear both sets.
+
+The ARAP variant can also be chosen on the command line: `ARAP-Visualizer eigen` (our implementation), `sr` (smooth rotations), `ae` (additional edges) or `arap` (the libigl reference, which is the default).
+
+## Evaluation mode
+
+`ARAP-Visualizer <variant> --eval` deforms every mesh in `assets/` the same way and prints per-mesh and mean results; no window is shown. On each mesh the bottom 10% (by height) is fixed and the highest vertex is moved by (2, -1, 2).
+
+By default the result is compared with the libigl reference (`arap`) under the same constraints and iteration count: RMSE, max error, and relative error in % of the bounding-box diagonal. With `--no-gt` it is compared with the rest pose instead.
+
+Both modes also report:
+
+- the setup time (building and factorizing the linear system) and the solve time (the iterations; median of several runs; the GPU upload is not timed),
+- volume preservation, the isometric error (mean relative change of edge lengths) and the conformal error (mean change of triangle angles), all relative to the rest pose.
+
+Options: `--iters N` sets the iteration count for every variant (default 10), `--repeats N` the number of timed runs per mesh (default 3).
+
+Earlier versions of the evaluation dropped the fixed vertices, read vertex positions in the wrong index space on meshes with split vertices, and used a different iteration count per variant, so their numbers are not comparable with the current ones.
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil

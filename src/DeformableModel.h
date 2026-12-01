@@ -1,0 +1,104 @@
+#pragma once
+
+#include <Eigen/Core>
+#include <cstdint>
+#include <vector>
+
+#include "Model.h"
+#include "Vector.h"
+
+// Common base of the ARAP variants.
+//
+// Render vertices that share a position (assimp splits them at normal/UV seams) are merged into
+// one solver vertex. The solvers work on these merged vertices; the GUI and the evaluation pass
+// raw render-vertex indices, which are mapped here. The base class also owns the constraint sets,
+// so every variant interprets "Fixed" and "Movable" the same way, and uploads results to the GPU.
+class DeformableModel : public Model {
+public:
+    struct Triangle { int x, y, z; };
+
+    struct SolveStats {
+        double setupMs = 0;     // building/factorizing the system (0 when a cached one was reused)
+        double iterateMs = 0;   // local/global iterations
+        bool refactored = false;
+    };
+
+    DeformableModel(const char* modelFile, bool fitSize, Vector initScale);
+    ~DeformableModel() override = default;
+
+    // ---- render (raw) vertices
+    int getVertexCount() const { return static_cast<int>(m_RawToMerged.size()); }
+    Vector getVertex(int rawIndex) const;  // current position
+    Eigen::MatrixXf& getVertexPositions(); // N x 3 current positions of all render vertices
+
+    // ---- merged (solver) mesh
+    int mergedVertexCount() const { return static_cast<int>(m_Rest.size()); }
+    int toMerged(int rawIndex) const { return m_RawToMerged[rawIndex]; }
+    const std::vector<Vector>& restPositions() const { return m_Rest; }
+    const std::vector<Vector>& currentPositions() const { return m_Cur; }
+    int getTriangleCount() const { return static_cast<int>(m_Tris.size() / 3); }
+    Triangle getTriangle(int t) const {
+        return { static_cast<int>(m_Tris[3 * t]), static_cast<int>(m_Tris[3 * t + 1]), static_cast<int>(m_Tris[3 * t + 2]) };
+    }
+
+    // ---- constraints (raw indices in; each merged vertex is stored once)
+    void setVerticesLocked(const std::vector<int>& rawIndices);   // also removes them from the movable set
+    void setVerticesMovable(const std::vector<int>& rawIndices);  // locked vertices are skipped
+    void deselectVertices(const std::vector<int>& rawIndices);
+    void setVertexLocked(int rawIndex) { setVerticesLocked({ rawIndex }); }
+    void setVertexMovable(int rawIndex) { setVerticesMovable({ rawIndex }); }
+    void deselectVertex(int rawIndex) { deselectVertices({ rawIndex }); }
+    void clearConstraints();
+    // One raw index per constrained merged vertex (used to draw the markers).
+    const std::vector<int>& getLockedIndices() const { return m_LockedRaw; }
+    const std::vector<int>& getMovableIndices() const { return m_MovableRaw; }
+
+    // ---- deformation
+    void setIterations(int iterations) { m_Iterations = iterations < 1 ? 1 : iterations; }
+    int iterations() const { return m_Iterations; }
+
+    // Moves one vertex to 'target' while the locked vertices stay put. No-op if that vertex is locked.
+    void deformWithARAP(int handleRawIndex, const Vector& target);
+
+    // Region drag (the GUI gizmo): every movable vertex follows the same offset from the position
+    // it had at beginHandleDrag(); locked vertices stay put.
+    void beginHandleDrag();
+    void dragHandlesBy(const Vector& offset);
+    void endHandleDrag();
+
+    void resetPositions();  // back to the rest pose, keeping the constraints
+    void resetVertices();   // back to the rest pose and clear all constraints ('r' in the GUI)
+
+    const SolveStats& lastSolveStats() const { return m_Stats; }
+
+    void updateMesh();  // upload the current positions to the GPU
+
+protected:
+    // Deform with m_Cur already holding the target position of every constrained vertex.
+    // 'constrained' lists the constrained merged ids in ascending order; 'isConstrained' flags them.
+    virtual void solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) = 0;
+    // Reset per-solve state (e.g. rotations) when the positions go back to the rest pose.
+    virtual void onResetPositions() {}
+
+    std::vector<Vector> m_Rest;          // merged rest positions
+    std::vector<Vector> m_Cur;           // merged current positions
+    std::vector<unsigned int> m_Tris;    // merged triangle indices, 3 per triangle
+    SolveStats m_Stats;
+    int m_Iterations = 1;
+
+private:
+    void mergeVertices();
+    void solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets);
+    void syncRawPositions();
+    void rebuildConstraintLists();
+
+    std::vector<int> m_RawToMerged;
+    std::vector<int> m_MergedToRaw;      // first raw index of each merged vertex
+    std::vector<Vector> m_RawCur;        // current positions of the render vertices
+    std::vector<uint8_t> m_Locked, m_Movable;
+    std::vector<int> m_MovableMerged;    // movable merged ids, in selection order
+    std::vector<int> m_LockedRaw, m_MovableRaw;
+    std::vector<Vector> m_DragStart;     // positions of m_MovableMerged at beginHandleDrag()
+    bool m_Dragging = false;
+    Eigen::MatrixXf m_RawRender;
+};

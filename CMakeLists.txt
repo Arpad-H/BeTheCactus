@@ -30,6 +30,7 @@ set(ARAP_SOURCES
     src/BaseModel.cpp
     src/Camera.cpp
     src/Color.cpp
+    src/DeformableModel.cpp
     src/EigenARAPModel.cpp
     src/IndexBuffer.cpp
     src/Matrix.cpp
@@ -57,6 +58,7 @@ set(ARAP_HEADERS
     src/BaseModel.h
     src/Camera.h
     src/Color.h
+    src/DeformableModel.h
     src/EigenARAPModel.h
     src/IndexBuffer.h
     src/Matrix.h

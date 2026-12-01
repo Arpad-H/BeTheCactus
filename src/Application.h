@@ -14,7 +14,7 @@
 #include "Matrix.h"
 #include "SharedEnums.h"
 #include "TransformGizmo.h"
-#include "Model.h"
+#include "DeformableModel.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
@@ -39,11 +39,12 @@ enum ARAP_Model {
 
 class Application {
 public:
-    typedef std::list<Model*> ModelList;
+    typedef std::list<DeformableModel*> ModelList;
     Application(GLFWwindow* pWin, std::string modelType = "arap");
     void start();
 
-    void updateAndDeformModel(Vector delta);
+    // Moves the movable vertices by the gizmo's offset since the drag started.
+    void updateAndDeformModel(Vector offset);
 
     void update(float deltaTime);
 
@@ -59,7 +60,7 @@ public:
     // Call when the window size changes: keeps picking, box selection and the projection in sync.
     void onWindowResize();
 
-     Model * loadModel(const std::string & string);
+    DeformableModel * loadModel(const std::string & string);
 
 protected:
     TransformGizmo gizmo;

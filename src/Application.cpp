@@ -22,13 +22,13 @@
 
 
 
- Model * Application::loadModel(const std::string &string) {
+ DeformableModel * Application::loadModel(const std::string &string) {
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;
 
     Models.clear();
     objectPath = string;
-    Model * pModel;
+    DeformableModel * pModel = nullptr;
     switch (arapModel) {
         case SR:
             pModel = new SRARAPDeformer(string.c_str(), false, Vector(5, 5, 5));
@@ -114,9 +114,12 @@ void Application::update(float deltaTime) {
     // LEFT PRESS
     if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE) {
 
-        if (gizmo.isHoveringAxis(Cam, mx, my)) {
+        // The gizmo is only shown (and can only be grabbed) while there are movable vertices.
+        const bool gizmoActive = !Models.empty() && !Models.front()->getMovableIndices().empty();
+        if (gizmoActive && gizmo.isHoveringAxis(Cam, mx, my)) {
             leftDragOwner = DragOwner::Gizmo;
             gizmo.beginDrag(Cam, mx, my);
+            Models.front()->beginHandleDrag();
         } else {
 
             leftDragOwner = DragOwner::SelectionBox;
@@ -140,8 +143,8 @@ void Application::update(float deltaTime) {
         if (isLeftDragging) {
             switch (leftDragOwner) {
                 case DragOwner::Gizmo: {
-                    Vector delta = gizmo.updateDrag(Cam, mx, my);
-                    updateAndDeformModel(delta);
+                    Vector offset = gizmo.updateDrag(Cam, mx, my);
+                    updateAndDeformModel(offset);
                     break;
                 }
                 case DragOwner::SelectionBox:
@@ -157,6 +160,7 @@ void Application::update(float deltaTime) {
         switch (leftDragOwner) {
             case DragOwner::Gizmo:
                 gizmo.endDrag();
+                if (!Models.empty()) Models.front()->endHandleDrag();
                 break;
 
             case DragOwner::SelectionBox:
@@ -214,12 +218,10 @@ void Application::update(float deltaTime) {
     lastRightState = currentRightState;
 }
 
-void Application::updateAndDeformModel(Vector targetPos) {
+void Application::updateAndDeformModel(Vector offset) {
     if (Models.empty()) return;
-    Model *model = Models.front(); // only one model is loaded at a time
-    const std::vector<int>& movable = model->getMovableIndices();
-    if (movable.empty()) return;
-    model->deformWithARAP(movable.front(), targetPos);
+    // every movable vertex follows the gizmo's offset since the drag started; locked vertices stay
+    Models.front()->dragHandlesBy(offset);
 }
 
 void Application::draw() {
@@ -266,8 +268,7 @@ void Application::draw() {
 
     // Pass 2: Draw Selected/Handles
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
-        //TODO we only use one model so the iteration when drawing is unnecesary
-        auto *model = dynamic_cast<Model*>(*Models.begin());
+        DeformableModel *model = *it;
         const std::vector<int> &movable = model->getMovableIndices();
         if (!movable.empty()) {
             glDisable(GL_DEPTH_TEST); // Make handles visible through the mesh (optional)
@@ -429,7 +430,7 @@ void Application::performBoxSelection() {
     const float minY = std::min(LeftDragBoxStart.y, LeftDragBoxEnd.y);
     const float maxY = std::max(LeftDragBoxStart.y, LeftDragBoxEnd.y);
 
-    for (Model* model : Models) {
+    for (DeformableModel* model : Models) {
         if (!model) continue;
 
         const Eigen::Matrix4f mvp =
@@ -465,34 +466,27 @@ void Application::performBoxSelection() {
             if (inside(i)) selectedIndices.push_back(i);
         }
 
-        // Apply selection changes
-        for (int idx : selectedIndices) {
-            switch (vertexSelectionMode) {
-                case MOVABLE:
-                    model->setVertexMovable(idx);
-                    model->selectVertex(idx);
-                    break;
-                case LOCKED:
-                    model->setVertexLocked(idx);
-                    break;
-                case DESELECT:
-                    model->deselectVertex(idx);
-                    break;
-                case NOSELECTION:
-                    break;
-            }
+        // Apply the selection change once for the whole box (the solver re-factorizes lazily)
+        switch (vertexSelectionMode) {
+            case MOVABLE:
+                model->setVerticesMovable(selectedIndices);
+                break;
+            case LOCKED:
+                model->setVerticesLocked(selectedIndices);
+                break;
+            case DESELECT:
+                model->deselectVertices(selectedIndices);
+                break;
+            case NOSELECTION:
+                break;
         }
 
-        // Update mesh
-        if (!selectedIndices.empty() && vertexSelectionMode != NOSELECTION) {
-            model->updateMesh();
-        }
-
-        // Gizmo center
-        if (!selectedIndices.empty()) {
+        // The gizmo sits at the centre of the movable vertices
+        const std::vector<int>& movable = model->getMovableIndices();
+        if (!movable.empty()) {
             Vector center(0,0,0);
-            for (int idx : selectedIndices) center += model->getVertex(idx);
-            center = center * (1.0f / (float)selectedIndices.size());
+            for (int idx : movable) center += model->getVertex(idx);
+            center = center * (1.0f / (float)movable.size());
             gizmo.setPosition(center);
         }
 

@@ -26,37 +26,9 @@ public:
     Model(const char* ModelFile, bool FitSize, Vector initScale);
     virtual ~Model();
 
-    struct Triangle { int x, y, z; };
-
     bool load(const char* ModelFile, bool FitSize, Vector initScale);
     virtual void draw(const BaseCamera& Cam,GLenum mode = GL_TRIANGLES);
     const AABB& boundingBox() const { return BoundingBox; }
-    virtual int getVertexCount() const { return 0; }
-    virtual Vector getVertex(int index) const {return Vector(0,0,0);};
-    virtual int getTriangleCount() const { return 0; }
-    
-    virtual Triangle getTriangle(int index) const { return {0, 0, 0}; }
-    virtual void clearSelection() {};
-    virtual void updateMesh() {};
-    const virtual std::vector<int> &getMovableIndices() const {
-        static const std::vector<int> empty; 
-        return empty;
-    };
-    const virtual std::vector<int> &getLockedIndices() const {
-        static const std::vector<int> empty; 
-        return empty;
-    };
-    virtual void resetVertices() {};
-    virtual Eigen::MatrixXf& getVertexPositions() {
-        static Eigen::MatrixXf empty;
-        return empty;
-    };
-    virtual void setVertexLocked(int index) {};
-    virtual void deselectVertex(int index) {};
-    virtual void setVertexMovable(int index) {};
-    virtual void selectVertex(int index) {}
-    virtual void deformWithARAP(int handleIndex, const Vector& handleTarget) {}
-    //const Texture* getDiffuseTex();
 protected: // protected types
     struct Mesh
     {

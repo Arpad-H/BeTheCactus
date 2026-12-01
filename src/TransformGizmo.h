@@ -27,6 +27,7 @@ public:
     void draw(const Camera& cam) ;
     bool isHoveringAxis(const Camera& cam, double mx, double my) ;
     void beginDrag(const Camera& cam, double mx, double my);
+    // Moves the gizmo along the active axis; returns its offset since beginDrag().
     Vector updateDrag(const Camera& cam, double mx, double my);
     void endDrag();
     Vector intersectDragPlane(const Camera &cam, double mx, double my) const;
