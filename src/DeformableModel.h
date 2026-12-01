@@ -66,6 +66,13 @@ public:
     void dragHandlesBy(const Vector& offset);
     void endHandleDrag();
 
+    // Optional settling for variants that run few iterations per frame: after a region drag ends,
+    // keep iterating (iterations() per call) with the final targets until no vertex moves more than
+    // 1e-4 of the bounding-box diagonal or the budget (total iterations) is used up. 0 disables it.
+    void setSettleBudget(int iterations) { m_SettleBudget = iterations; }
+    // Call once per frame while no drag is running; returns true while the pose is still settling.
+    bool settleStep();
+
     void resetPositions();  // back to the rest pose, keeping the constraints
     void resetVertices();   // back to the rest pose and clear all constraints ('r' in the GUI)
 
@@ -105,5 +112,12 @@ private:
     std::vector<int> m_LockedRaw, m_MovableRaw;
     std::vector<Vector> m_DragStart;     // positions of m_MovableMerged at beginHandleDrag()
     bool m_Dragging = false;
+    bool m_HasDragged = false;           // dragHandlesBy() ran since beginHandleDrag()
+    Vector m_LastOffset;
+    float m_Diagonal = 0.0f;             // rest-pose bounding-box diagonal
+    int m_SettleBudget = 0;              // 0 = no settling
+    int m_SettleLeft = 0;                // iterations left in the current settle phase
+    std::vector<int> m_SettleHandles;
+    std::vector<Vector> m_SettleTargets;
     Eigen::MatrixXf m_RawRender;
 };

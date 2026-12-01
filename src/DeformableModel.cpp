@@ -55,6 +55,13 @@ void DeformableModel::mergeVertices() {
     m_Cur = m_Rest;
     m_RawCur = vertices;
     m_Locked.assign(m_Rest.size(), 0);
+
+    Vector lo = m_Rest.empty() ? Vector(0, 0, 0) : m_Rest[0], hi = lo;
+    for (const Vector& v : m_Rest) {
+        lo = Vector(std::min(lo.X, v.X), std::min(lo.Y, v.Y), std::min(lo.Z, v.Z));
+        hi = Vector(std::max(hi.X, v.X), std::max(hi.Y, v.Y), std::max(hi.Z, v.Z));
+    }
+    m_Diagonal = (hi - lo).length();
     m_Movable.assign(m_Rest.size(), 0);
 
     // Normals are recomputed from the deformed positions. Check once which face winding matches
@@ -161,7 +168,9 @@ void DeformableModel::rebuildConstraintLists() {
         if (m_Locked[m]) m_LockedRaw.push_back(m_MergedToRaw[m]);
 
     m_Dragging = false;  // a running drag snapshot no longer matches the movable set
+    m_HasDragged = false;
     m_DragStart.clear();
+    m_SettleLeft = 0;
 }
 
 // ---------------------------------------------------------------- deformation
@@ -176,6 +185,8 @@ void DeformableModel::beginHandleDrag() {
     m_DragStart.reserve(m_MovableMerged.size());
     for (int m : m_MovableMerged) m_DragStart.push_back(m_Cur[m]);
     m_Dragging = true;
+    m_HasDragged = false;
+    m_SettleLeft = 0;
 }
 
 void DeformableModel::dragHandlesBy(const Vector& offset) {
@@ -184,11 +195,32 @@ void DeformableModel::dragHandlesBy(const Vector& offset) {
     std::vector<Vector> targets(m_MovableMerged.size());
     for (std::size_t k = 0; k < targets.size(); ++k) targets[k] = m_DragStart[k] + offset;
     solveWithHandles(m_MovableMerged, targets);
+    m_HasDragged = true;
+    m_LastOffset = offset;
 }
 
 void DeformableModel::endHandleDrag() {
+    if (m_Dragging && m_HasDragged && m_SettleBudget > 0) {
+        // keep the final targets and continue iterating in settleStep()
+        m_SettleHandles = m_MovableMerged;
+        m_SettleTargets.resize(m_MovableMerged.size());
+        for (std::size_t k = 0; k < m_SettleTargets.size(); ++k) m_SettleTargets[k] = m_DragStart[k] + m_LastOffset;
+        m_SettleLeft = m_SettleBudget;
+    }
     m_Dragging = false;
+    m_HasDragged = false;
     m_DragStart.clear();
+}
+
+bool DeformableModel::settleStep() {
+    if (m_SettleLeft <= 0 || m_Dragging) return false;
+    const std::vector<Vector> before = m_Cur;
+    solveWithHandles(m_SettleHandles, m_SettleTargets);  // same constraints: no refactorization
+    m_SettleLeft -= m_Iterations;
+    float maxStep = 0.0f;
+    for (std::size_t i = 0; i < m_Cur.size(); ++i) maxStep = std::max(maxStep, (m_Cur[i] - before[i]).length());
+    if (maxStep < 1e-4f * m_Diagonal) m_SettleLeft = 0;  // converged for display purposes
+    return m_SettleLeft > 0;
 }
 
 void DeformableModel::solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets) {
@@ -217,7 +249,9 @@ void DeformableModel::solveWithHandles(const std::vector<int>& handlesMerged, co
 void DeformableModel::resetPositions() {
     m_Cur = m_Rest;
     m_Dragging = false;
+    m_HasDragged = false;
     m_DragStart.clear();
+    m_SettleLeft = 0;
     onResetPositions();
     syncRawPositions();
     updateMesh();

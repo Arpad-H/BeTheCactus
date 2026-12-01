@@ -213,6 +213,9 @@ void Application::update(float deltaTime) {
     }
 
 
+    // Variants that run few iterations per frame keep refining for a while after a drag ends
+    if (!Models.empty()) Models.front()->settleStep();
+
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;
     lastRightState = currentRightState;
