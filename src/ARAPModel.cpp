@@ -49,15 +49,21 @@ void ARAPModel::solve(const std::vector<int>& constrained, const std::vector<uin
     }
 
     auto t0 = Clock::now();
-    m_arapData = std::make_unique<igl::ARAPData>();
-    m_arapData->energy = igl::ARAP_ENERGY_TYPE_SPOKES;
-    m_arapData->max_iter = m_Iterations;
-
-    const int dim = 3;
-    if (!igl::arap_precomputation(m_V, m_F, dim, b, *m_arapData)) {
-        std::cerr << "ARAP precomputation failed!" << std::endl;
-        return;
+    // The precomputation only depends on which vertices are constrained; reuse it while dragging.
+    const bool refactor = !m_arapData || constrained != m_PrecomputedConstraints;
+    if (refactor) {
+        m_arapData = std::make_unique<igl::ARAPData>();
+        m_arapData->energy = igl::ARAP_ENERGY_TYPE_SPOKES;
+        const int dim = 3;
+        if (!igl::arap_precomputation(m_V, m_F, dim, b, *m_arapData)) {
+            std::cerr << "ARAP precomputation failed!" << std::endl;
+            m_arapData.reset();
+            m_PrecomputedConstraints.clear();
+            return;
+        }
+        m_PrecomputedConstraints = constrained;
     }
+    m_arapData->max_iter = m_Iterations;
     auto t1 = Clock::now();
 
     igl::arap_solve(bc, *m_arapData, m_U);
@@ -70,5 +76,5 @@ void ARAPModel::solve(const std::vector<int>& constrained, const std::vector<uin
     }
     m_Stats.setupMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
     m_Stats.iterateMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    m_Stats.refactored = true;
+    m_Stats.refactored = refactor;
 }

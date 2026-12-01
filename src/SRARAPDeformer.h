@@ -52,6 +52,7 @@ private:
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_ReducedMatrix;
     Eigen::SimplicialLDLT<Eigen::SparseMatrix<float>> m_Solver;
     bool m_FactorizationOk = false;
+    std::vector<int> m_FactorizedConstraints;  // constrained set of the current factorization
 
     std::vector<int> m_GlobalToReduced;
     std::vector<int> m_ReducedToGlobal;

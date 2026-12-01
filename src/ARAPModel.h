@@ -21,6 +21,7 @@ protected:
 
 private:
     std::unique_ptr<igl::ARAPData> m_arapData;
+    std::vector<int> m_PrecomputedConstraints;  // constrained set m_arapData was built for
 
     Eigen::MatrixXd m_V;   // rest positions (n x 3)
     Eigen::MatrixXd m_U;   // deformed positions (n x 3), also the initial guess of the next solve

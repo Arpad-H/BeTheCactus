@@ -31,7 +31,13 @@ void EigenARAPModel::onResetPositions() {
 void EigenARAPModel::solve(const std::vector<int>& constrained, const std::vector<uint8_t>& isConstrained) {
     using Clock = std::chrono::steady_clock;
     auto t0 = Clock::now();
-    updateGlobalMatrix(isConstrained);
+    // The reduced system only depends on which vertices are constrained; while dragging only
+    // their target positions change (right-hand side), so the factorization is reused.
+    const bool refactor = !m_FactorizationOk || constrained != m_FactorizedConstraints;
+    if (refactor) {
+        updateGlobalMatrix(isConstrained);
+        m_FactorizedConstraints = constrained;
+    }
     auto t1 = Clock::now();
     for (int i = 0; i < m_Iterations; i++) {
         computeLocalStep();
@@ -40,7 +46,7 @@ void EigenARAPModel::solve(const std::vector<int>& constrained, const std::vecto
     auto t2 = Clock::now();
     m_Stats.setupMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
     m_Stats.iterateMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    m_Stats.refactored = true;
+    m_Stats.refactored = refactor;
 }
 
 void EigenARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstrained) {
