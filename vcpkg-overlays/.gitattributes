@@ -1,0 +1,2 @@
+# Like vcpkg's own ports: check out byte-for-byte (patches must keep LF to apply).
+* -text
