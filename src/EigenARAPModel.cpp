@@ -115,8 +115,11 @@ void EigenARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstraine
 }
 
 void EigenARAPModel::computeLocalStep() {
+    // Each vertex writes only its own rotation, so the loop parallelizes without changing results.
+    // (MSVC's OpenMP 2.0 requires a signed loop index.)
+    const int numVertices = static_cast<int>(m_Rest.size());
 #pragma omp parallel for
-    for (size_t i = 0; i < m_Rest.size(); ++i) {
+    for (int i = 0; i < numVertices; ++i) {
         Eigen::Matrix3f covarianceMatrix = Eigen::Matrix3f::Zero();
 
         for (int k = m_RowStart[i]; k < m_RowStart[i + 1]; ++k) {

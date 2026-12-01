@@ -104,6 +104,13 @@ target_link_libraries(${PROJECT_NAME}
     Eigen3::Eigen
 )
 
+# The ARAP local steps (per-vertex / per-triangle rotation fitting) run in parallel with OpenMP
+# when the compiler supports it (MSVC: /openmp, GCC: -fopenmp). Without it they run serially.
+find_package(OpenMP)
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE OpenMP::OpenMP_CXX)
+endif()
+
 if (WIN32)
     target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()

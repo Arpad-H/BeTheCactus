@@ -101,14 +101,16 @@ void AEARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstrained)
 
 void AEARAPModel::computeLocalStep()
 {
+    // Each vertex writes only its own rotation. (MSVC's OpenMP 2.0 requires a signed loop index.)
+    const int numVertices = static_cast<int>(m_Rest.size());
 #pragma omp parallel for
-    for (size_t i = 0; i < m_Rest.size(); ++i)
+    for (int i = 0; i < numVertices; ++i)
     {
         Eigen::Matrix3f covarianceMatrix = Eigen::Matrix3f::Zero();
 
         for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it)
         {
-            size_t j = it.col();
+            const int j = static_cast<int>(it.col());
             assert(it.row() == i);
             if (j == i) continue;
 
