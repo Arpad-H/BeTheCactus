@@ -26,8 +26,17 @@ private:
     void updateGlobalMatrix(const std::vector<uint8_t>& isConstrained);
     void computeLocalStep();
     void computeGlobalStep();
+    void buildEdgeData();
 
     std::vector<Eigen::Matrix3f> m_CellRotations;
+
+    // Off-diagonal entries of weights_Full in row order (row i, column j != i), precomputed once.
+    std::vector<int> m_RowStart;                // first entry of row i, size n + 1
+    std::vector<int> m_EdgeTo;                  // j
+    std::vector<float> m_EdgeWeight;            // w_ij = -L_ij
+    std::vector<Eigen::Vector3f> m_EdgeRest;    // rest_i - rest_j
+    std::vector<Eigen::Vector3f> m_EdgeWRest;   // w_ij * (rest_i - rest_j)
+    Eigen::MatrixX3f m_Rhs;                     // right-hand side of the reduced system (x, y, z)
 
     Eigen::SparseMatrix<float, Eigen::RowMajor> weights_Full;
     Eigen::SparseMatrix<float, Eigen::RowMajor> L;

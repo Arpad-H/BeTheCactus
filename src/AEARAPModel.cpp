@@ -92,11 +92,6 @@ void AEARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstrained)
     L.resize(numFreeVerts, numFreeVerts);
     L.setFromTriplets(reducedTriplets.begin(), reducedTriplets.end());
     L.makeCompressed();
-    std::cout << "Reduced Laplacian-Beltrami stats:" << std::endl;
-    std::cout << "L: " << L.rows() << "x" << L.cols()
-      << " nnz=" << L.nonZeros() << "\n";
-    std::cout << "constrained=" << (m_Rest.size() - numFreeVerts)
-              << " free=" << numFreeVerts << "\n";
 
     solver.compute(L);
     m_FactorizationOk = (solver.info() == Eigen::Success);

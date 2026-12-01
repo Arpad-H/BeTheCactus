@@ -19,9 +19,35 @@ EigenARAPModel::EigenARAPModel(const char *ModelFile, bool FitSize, Vector initS
     weights_Full.resize(m_Rest.size(), m_Rest.size());
     weights_Full.setFromTriplets(lCoefficients.begin(), lCoefficients.end());
     weights_Full.makeCompressed();
+    buildEdgeData();
 
     std::cout << "EigenARAPModel: " << m_Rest.size() << " solver vertices (" << getVertexCount()
               << " render vertices), weights nnz=" << weights_Full.nonZeros() << std::endl;
+}
+
+// Off-diagonal weights and rest-pose edge vectors never change: store them once, in the order the
+// sparse rows were iterated before, so the local and global steps do the same arithmetic as before.
+void EigenARAPModel::buildEdgeData() {
+    const int n = mergedVertexCount();
+    m_RowStart.assign(n + 1, 0);
+    m_EdgeTo.clear();
+    m_EdgeWeight.clear();
+    m_EdgeRest.clear();
+    m_EdgeWRest.clear();
+    for (int i = 0; i < n; ++i) {
+        m_RowStart[i] = static_cast<int>(m_EdgeTo.size());
+        for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it) {
+            const int j = static_cast<int>(it.col());
+            if (j == i) continue;
+            const float weight = -it.value(); // Off-diagonal weights are negative
+            const Eigen::Vector3f e_i_j = (m_Rest[i] - m_Rest[j]).toEigenVector();
+            m_EdgeTo.push_back(j);
+            m_EdgeWeight.push_back(weight);
+            m_EdgeRest.push_back(e_i_j);
+            m_EdgeWRest.push_back(weight * e_i_j);
+        }
+    }
+    m_RowStart[n] = static_cast<int>(m_EdgeTo.size());
 }
 
 void EigenARAPModel::onResetPositions() {
@@ -81,11 +107,6 @@ void EigenARAPModel::updateGlobalMatrix(const std::vector<uint8_t>& isConstraine
     L.resize(numFreeVerts, numFreeVerts);
     L.setFromTriplets(reducedTriplets.begin(), reducedTriplets.end());
     L.makeCompressed();
-    std::cout << "Reduced Laplacian-Beltrami stats:" << std::endl;
-    std::cout << "L: " << L.rows() << "x" << L.cols()
-            << " nnz=" << L.nonZeros() << "\n";
-    std::cout << "constrained=" << (m_Rest.size() - numFreeVerts)
-            << " free=" << numFreeVerts << "\n";
 
     solver.compute(L);
     m_FactorizationOk = (solver.info() == Eigen::Success);
@@ -98,16 +119,9 @@ void EigenARAPModel::computeLocalStep() {
     for (size_t i = 0; i < m_Rest.size(); ++i) {
         Eigen::Matrix3f covarianceMatrix = Eigen::Matrix3f::Zero();
 
-        for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it) {
-            size_t j = it.col();
-            assert(it.row() == i);
-            if (j == i) continue;
-
-            float weight = -it.value(); // Off-diagonal weights are negative
-            auto e_i_j = (m_Rest[i] - m_Rest[j]).toEigenVector();
-            auto e_i_j_prime = (m_Cur[i] - m_Cur[j]).toEigenVector();
-
-            covarianceMatrix += weight * e_i_j * e_i_j_prime.transpose();
+        for (int k = m_RowStart[i]; k < m_RowStart[i + 1]; ++k) {
+            const auto e_i_j_prime = (m_Cur[i] - m_Cur[m_EdgeTo[k]]).toEigenVector();
+            covarianceMatrix += m_EdgeWRest[k] * e_i_j_prime.transpose();  // w_ij * e_ij * e'_ij^T
         }
 
 
@@ -132,50 +146,38 @@ void EigenARAPModel::computeGlobalStep() {
     const int numFree = static_cast<int>(reducedToGlobal.size());
     if (!m_FactorizationOk) return;  // keep the current positions instead of writing NaNs
 
-    Eigen::VectorXf b_x = Eigen::VectorXf::Zero(numFree);
-    Eigen::VectorXf b_y = Eigen::VectorXf::Zero(numFree);
-    Eigen::VectorXf b_z = Eigen::VectorXf::Zero(numFree);
+    m_Rhs.resize(numFree, 3);
 
-    for (size_t i = 0; i < m_Rest.size(); ++i) {
-        if (globalToReduced[i] == -1) continue; // Skip constrained vertices
-
-        int reducedIndex = globalToReduced[i];
+    for (int reducedIndex = 0; reducedIndex < numFree; ++reducedIndex) {
+        const int i = reducedToGlobal[reducedIndex];
         Eigen::Vector3f rhs = Eigen::Vector3f::Zero();
 
-        for (Eigen::SparseMatrix<float, Eigen::RowMajor>::InnerIterator it(weights_Full, i); it; ++it) {
-            size_t j = it.col();
-            if (j == i) continue;
+        for (int k = m_RowStart[i]; k < m_RowStart[i + 1]; ++k) {
+            const int j = m_EdgeTo[k];
+            const float weight = m_EdgeWeight[k];
 
-            float weight = -it.value(); // Off-diagonal weights are negative
-
-            // If j is constrained, move its contribution to RHS
+            // If j is constrained, move its contribution to RHS (current position of the constrained vertex)
             if (globalToReduced[j] == -1) {
-                // Use current position of constrained vertex
                 rhs += weight * m_Cur[j].toEigenVector();
             }
 
             // Add rotation term (always)
-            auto e_i_j = (m_Rest[i] - m_Rest[j]).toEigenVector();
             Eigen::Matrix3f R = m_CellRotations[i] + m_CellRotations[j];
-            rhs += (weight / 2.0f) * R * e_i_j;
+            rhs += (weight / 2.0f) * R * m_EdgeRest[k];
         }
 
-        b_x[reducedIndex] = rhs[0];
-        b_y[reducedIndex] = rhs[1];
-        b_z[reducedIndex] = rhs[2];
+        m_Rhs.row(reducedIndex) = rhs.transpose();
     }
 
-    // Solve for updated positions
-    Eigen::VectorXf p_prime_x = solver.solve(b_x);
-    Eigen::VectorXf p_prime_y = solver.solve(b_y);
-    Eigen::VectorXf p_prime_z = solver.solve(b_z);
+    // Solve for x, y and z at once (same per-column arithmetic as three separate solves)
+    const Eigen::MatrixX3f solution = solver.solve(m_Rhs);
 
     // Update free vertices
     for (int i = 0; i < numFree; ++i) {
-        size_t globalIndex = reducedToGlobal[i];
-        m_Cur[globalIndex].X = p_prime_x[i];
-        m_Cur[globalIndex].Y = p_prime_y[i];
-        m_Cur[globalIndex].Z = p_prime_z[i];
+        const int globalIndex = reducedToGlobal[i];
+        m_Cur[globalIndex].X = solution(i, 0);
+        m_Cur[globalIndex].Y = solution(i, 1);
+        m_Cur[globalIndex].Z = solution(i, 2);
     }
 }
 

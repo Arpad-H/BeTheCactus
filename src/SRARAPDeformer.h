@@ -27,6 +27,7 @@ private:
     struct TriangleData {
         std::array<int, 3> vertexIndices;
         std::array<float, 3> cotanWeights;
+        Eigen::Vector3f p01, p12, p20;  // rest-pose edge vectors
         std::vector<int> neighborTriangles;
         float area;
     };
@@ -43,6 +44,7 @@ private:
 
     std::vector<TriangleData> m_Triangles;
     std::vector<Eigen::Matrix3f> m_TriangleRotations;
+    std::vector<Eigen::Matrix3f> m_NewRotations;  // scratch buffer of the local step
 
     float m_Alpha;
     int m_LocalRelaxations;

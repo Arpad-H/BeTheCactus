@@ -82,6 +82,10 @@ void SRARAPDeformer::buildTriangleData() {
         tri.cotanWeights[0] = computeCotan(e01, e02);
         tri.cotanWeights[1] = computeCotan(e10, e12);
         tri.cotanWeights[2] = computeCotan(e20, e21);
+
+        tri.p01 = (m_Rest[tri.vertexIndices[1]] - m_Rest[tri.vertexIndices[0]]).toEigenVector();
+        tri.p12 = (m_Rest[tri.vertexIndices[2]] - m_Rest[tri.vertexIndices[1]]).toEigenVector();
+        tri.p20 = (m_Rest[tri.vertexIndices[0]] - m_Rest[tri.vertexIndices[2]]).toEigenVector();
     }
 }
 
@@ -193,7 +197,8 @@ void SRARAPDeformer::updateGlobalMatrix(const std::vector<uint8_t>& isConstraine
 }
 
 void SRARAPDeformer::computeLocalStep() {
-    std::vector<Eigen::Matrix3f> newRotations(m_Triangles.size());
+    std::vector<Eigen::Matrix3f>& newRotations = m_NewRotations;
+    newRotations.resize(m_Triangles.size());
 
     #pragma omp parallel for
     for (int t = 0; t < static_cast<int>(m_Triangles.size()); ++t) {
@@ -202,9 +207,9 @@ void SRARAPDeformer::computeLocalStep() {
         Eigen::Matrix3f membraneTerm = Eigen::Matrix3f::Zero();
         int v[3] = { tri.vertexIndices[0], tri.vertexIndices[1], tri.vertexIndices[2] };
         
-        Eigen::Vector3f p01 = (m_Rest[v[1]] - m_Rest[v[0]]).toEigenVector();
-        Eigen::Vector3f p12 = (m_Rest[v[2]] - m_Rest[v[1]]).toEigenVector();
-        Eigen::Vector3f p20 = (m_Rest[v[0]] - m_Rest[v[2]]).toEigenVector();
+        const Eigen::Vector3f& p01 = tri.p01;
+        const Eigen::Vector3f& p12 = tri.p12;
+        const Eigen::Vector3f& p20 = tri.p20;
 
         Eigen::Vector3f q01 = (m_Cur[v[1]] - m_Cur[v[0]]).toEigenVector();
         Eigen::Vector3f q12 = (m_Cur[v[2]] - m_Cur[v[1]]).toEigenVector();
@@ -228,7 +233,7 @@ void SRARAPDeformer::computeLocalStep() {
         if ((svd.matrixV() * svd.matrixU().transpose()).determinant() < 0) D(2, 2) = -1.0f;
         newRotations[t] = svd.matrixV() * D * svd.matrixU().transpose();
     }
-    m_TriangleRotations = newRotations;
+    m_TriangleRotations.swap(newRotations);  // every entry was overwritten above
 }
 
 
@@ -242,9 +247,9 @@ void SRARAPDeformer::computeGlobalStep() {
         const TriangleData& tri = m_Triangles[t];
         const Eigen::Matrix3f& Rt = m_TriangleRotations[t];
         int v0 = tri.vertexIndices[0], v1 = tri.vertexIndices[1], v2 = tri.vertexIndices[2];
-        Eigen::Vector3f p01 = (m_Rest[v1] - m_Rest[v0]).toEigenVector();
-        Eigen::Vector3f p12 = (m_Rest[v2] - m_Rest[v1]).toEigenVector();
-        Eigen::Vector3f p20 = (m_Rest[v0] - m_Rest[v2]).toEigenVector();
+        const Eigen::Vector3f& p01 = tri.p01;
+        const Eigen::Vector3f& p12 = tri.p12;
+        const Eigen::Vector3f& p20 = tri.p20;
         float w01 = 0.5f * tri.cotanWeights[2], w12 = 0.5f * tri.cotanWeights[0], w20 = 0.5f * tri.cotanWeights[1];
 
         auto addToRhs = [&](int vIdx, const Eigen::Vector3f& val) {
