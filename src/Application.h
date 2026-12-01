@@ -56,6 +56,8 @@ public:
     void toggleVertices();
     void resetARAPModel();
     void setARAPModel(ARAP_Model model);
+    // Call when the window size changes: keeps picking, box selection and the projection in sync.
+    void onWindowResize();
 
      Model * loadModel(const std::string & string);
 
@@ -90,9 +92,6 @@ protected:
     ShadingModel shadingModel = SHADED;
     VertexSelectionMode vertexSelectionMode = NOSELECTION;
     DragOwner leftDragOwner = DragOwner::None;
-    int   m_SelectedVertexIndex = -1;
-    bool  m_HasSelectedVertex   = false;
-    Vector m_SelectedVertexPos;
 private:
     std::string m_modelType;
     void performBoxSelection();

@@ -31,7 +31,6 @@ public:
     bool load(const char* ModelFile, bool FitSize, Vector initScale);
     virtual void draw(const BaseCamera& Cam,GLenum mode = GL_TRIANGLES);
     const AABB& boundingBox() const { return BoundingBox; }
-    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     virtual int getVertexCount() const { return 0; }
     virtual Vector getVertex(int index) const {return Vector(0,0,0);};
     virtual int getTriangleCount() const { return 0; }
@@ -39,8 +38,6 @@ public:
     virtual Triangle getTriangle(int index) const { return {0, 0, 0}; }
     virtual void clearSelection() {};
     virtual void updateMesh() {};
-    virtual void finishDragging() {};
-    virtual bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance) {return false;};
     const virtual std::vector<int> &getMovableIndices() const {
         static const std::vector<int> empty; 
         return empty;

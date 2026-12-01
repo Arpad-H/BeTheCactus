@@ -344,7 +344,3 @@ Engine::Matrix Model::convert(const aiMatrix4x4& m)
         m.d1, m.d2, m.d3, m.d4);
 }
 
-bool Model::pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) {
-    std::cout << "pickVertex called on Model object" << std::endl;
-    return false; 
-}

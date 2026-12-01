@@ -7,7 +7,6 @@
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
 
-bool intersectRayWPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection);
 
 class EigenARAPModel : public Model {
 public:
@@ -25,8 +24,6 @@ public:
     void deselectVertex(int index);
     void clearSelection();
     bool isSelected(int index) const;
-    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
-    bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance);
 
     const std::vector<int> &getMovableIndices() const;
 
@@ -34,7 +31,6 @@ public:
     Vector getVertex(int index) const;
     void updateMesh();
     void resetVertices();
-    void finishDragging();
 
     int getVertexCount() const;
     void setMaxIterations(int iterations) { m_maxIterations = iterations; }
@@ -67,7 +63,6 @@ private:
     bool isSelectedClean(int cleanIndex) const;
     bool isFixedClean(int cleanIndex) const;
 
-    bool isDragging;
 
     int m_maxIterations = 1;
 

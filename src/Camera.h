@@ -19,7 +19,6 @@
 #include "Vector.h"
 #include "Matrix.h"
 #include "Ray.h"
-#include <functional>
 
 
 class BaseCamera
@@ -35,13 +34,6 @@ public:
 class Camera : public BaseCamera
 {
 public:
-    
-    std::function<void(const Ray&)> clickModel;
-    std::function<void(const Ray&, const Ray&)> dragModel;
-    std::function<void()> finishDraggingModel;
-    bool leftPressed = false;
-	Ray startRay;
-
     Ray screenPosToRay(double mx, double my) const {
     float x = (2.0f * mx) / WindowWidth - 1.0f;
     float y = 1.0f - (2.0f * my) / WindowHeight;
@@ -75,6 +67,9 @@ public:
     void mouseInput( int x, int y, int Button, int State);
 
     void scrollCallback(double xoffset, double yoffset);
+
+    // Window size in screen coordinates (mouse/picking space); also updates the projection's aspect ratio.
+    void setWindowSize(int width, int height);
 
     virtual void update(bool updateMouse = true);
     virtual const Engine::Matrix& getViewMatrix() const;

@@ -31,14 +31,9 @@ public:
 
     void setAppListener(Application *app) { application = app; }
 
-    void setWindowSize(int w, int h);
-
     void drawSelectionBox(ImVec2 pos1, ImVec2 pos2);
 
 protected:
-    int width;
-    int height;
-
     ImTextureID showVertexIconID;
     ImTextureID shadedIconID;
     ImTextureID noShadingIconID;
@@ -48,7 +43,7 @@ protected:
     std::vector<std::string> g_ObjFiles;
     float time = 0;
     int ticks = 0;
-    float avgFPS;
+    float avgFPS = 0;
 };
 
 

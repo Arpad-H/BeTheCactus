@@ -91,77 +91,6 @@ void ARAPModel::initializeARAP()
     std::cout << "ARAP initialized with " << nARAP << " unique vertices. Fixed " << m_FixedIndices.size() << " base vertices." << std::endl;
 }
 
-static bool intersectRayWithPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection)
-{
-    float denom = planeNormal.dot(ray.direction);
-    if (std::abs(denom) < 1e-6f) return false;
-
-    float t = (planePoint - ray.origin).dot(planeNormal) / denom;
-    if (t < 0) return false;
-
-    outIntersection = ray.origin + ray.direction * t;
-    return true;
-}
-
-bool ARAPModel::dragVertex(const Ray& r1, const Ray& r2, float maxDistance)
-{
-    static int draggedVertex = -1;
-    static Vector handleOriginalPos;
-
-    if (!m_isDragging)
-    {
-        float bestDist = maxDistance;
-        int bestIdx = -1;
-        Vector bestPos;
-
-        for (size_t i = 0; i < m_OriginalVertices.size(); ++i)
-        {
-            const Vector& v = m_CurrentVertices[i];
-            Vector diff = v - r1.origin;
-            float t = diff.dot(r1.direction);
-            if (t < 0) continue;
-            Vector closest = r1.origin + r1.direction * t;
-            float dist = (v - closest).length();
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                bestIdx = (int)i;
-                bestPos = v;
-            }
-        }
-
-        if (bestIdx < 0) return false;
-
-        VertexBuffer& vb = pMeshes[0].VB;
-        vb.clearHighlights();
-        vb.highlightVertex(bestIdx, 1.0f);
-
-        draggedVertex = bestIdx;
-        handleOriginalPos = m_CurrentVertices[draggedVertex];
-        m_isDragging = true;
-
-        selectVertex(draggedVertex);
-    }
-
-    Vector camDir = r2.direction;
-    Vector targetPos;
-    if (!intersectRayWithPlane(r2, handleOriginalPos, camDir, targetPos))
-        return false;
-
-    deformWithARAP(draggedVertex, targetPos);
-
-    return true;
-}
-
-void ARAPModel::finishDragging()
-{
-    m_isDragging = false;
-
-    VertexBuffer& vb = pMeshes[0].VB;
-    vb.clearHighlights();
-    clearSelection();
-}
-
 const std::vector<int>& ARAPModel::getMovableIndices() const
 {
     return m_MovableIndices;
@@ -260,38 +189,6 @@ void ARAPModel::updateMesh()
     }
 
     vb.end();
-}
-
-bool ARAPModel::pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const {
-    if (MeshCount == 0) return false;
-
-    float bestDist = maxDistance;
-    int bestIdx = -1;
-    Vector bestPos;
-
-    for (size_t i = 0; i < m_CurrentVertices.size(); ++i) {
-        Vector diff = m_CurrentVertices[i] - ray.origin;
-        float t = diff.dot(ray.direction);
-        Vector closest = ray.origin + ray.direction * t;
-        float dist = (m_CurrentVertices[i] - closest).length();
-
-        if (dist < bestDist) {
-            bestDist = dist;
-            bestIdx = static_cast<int>(i);
-            bestPos = m_CurrentVertices[i];
-        }
-    }
-
-    if (bestIdx != -1) {
-        outVertexIndex = bestIdx;
-        outWorldPos = bestPos;
-        std::cout << "Picked closest vertex " << bestIdx << " at ("
-                  << bestPos.X << ", " << bestPos.Y << ", " << bestPos.Z
-                  << ") distance: " << bestDist << std::endl;
-        return true;
-    }
-
-    return false;
 }
 
 Vector ARAPModel::getVertex(int index) const

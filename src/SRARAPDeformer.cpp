@@ -161,71 +161,6 @@ void SRARAPDeformer::clearSelection()
     m_FixedIndicesClean.clear();
 }
 
-bool intersectRayWiPlane(const Ray& ray, const Vector& planePoint, const Vector& planeNormal, Vector& outIntersection)
-{
-    float denom = planeNormal.dot(ray.direction);
-    if (std::abs(denom) < 1e-6f) return false; // parallel
-
-    float t = (planePoint - ray.origin).dot(planeNormal) / denom;
-    if (t < 0) return false; // intersection behind ray
-
-    outIntersection = ray.origin + ray.direction * t;
-    return true;
-}
-
-bool SRARAPDeformer::dragVertex(const Ray& r1, const Ray& r2, float maxDistance)
-{
-    isDragging = false;
-    static int draggedVertex = -1;
-    static Vector handleOriginalPos;
-
-    if (!isDragging)
-    {
-        // Pick the vertex
-        float bestDist = maxDistance;
-        int bestIdx = -1;
-        Vector bestPos;
-
-        for (size_t i = 0; i < m_OriginalVertices.size(); ++i)
-        {
-            const Vector& v = m_OriginalVertices[i];
-            Vector diff = v - r1.origin;
-            float t = diff.dot(r1.direction);
-            if (t < 0) continue;
-            Vector closest = r1.origin + r1.direction * t;
-            float dist = (v - closest).length();
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                bestIdx = (int)i;
-                bestPos = v;
-            }
-        }
-
-
-        if (bestIdx < 0) return false;
-        VertexBuffer& vb = pMeshes[0].VB;
-        vb.clearHighlights();
-        vb.highlightVertex(bestIdx, 1.0f);
-
-        draggedVertex = bestIdx;
-        handleOriginalPos = m_OriginalVertices[draggedVertex];
-        isDragging = true;
-
-        selectVertex(draggedVertex);
-    }
-
-    Vector camDir = r2.direction;
-    Vector targetPos;
-    if (!intersectRayWiPlane(r2, handleOriginalPos, camDir, targetPos))
-        return false;
-
-    deformWithARAP(draggedVertex, targetPos);
-
-
-    return true;
-}
-
 const std::vector<int>& SRARAPDeformer::getMovableIndices() const {
     return movableIndices;
 }
@@ -252,12 +187,6 @@ Eigen::MatrixXf& SRARAPDeformer::getVertexPositions() {
 
 void SRARAPDeformer::setVertexLocked(int index) {
     lockedIndices.push_back(index);
-}
-
-void SRARAPDeformer::finishDragging() {
-    isDragging = false;
-    VertexBuffer& vb = pMeshes[0].VB;
-    vb.clearHighlights();
 }
 
 void SRARAPDeformer::buildVertexLaplacian() {

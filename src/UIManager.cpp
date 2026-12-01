@@ -94,7 +94,6 @@ void UIManager::showModelSelection() {
 
 void UIManager::showSceneStats() {
     ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(ImVec2(width, height));
     ImGui::Begin("SceneStats", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize |
                  ImGuiWindowFlags_NoFocusOnAppearing);
@@ -210,10 +209,6 @@ void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode)
     );
 }
 
-void UIManager::setWindowSize(int w, int h) {
-    this->width = w;
-    this->height = h;
-}
 
 void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
     ImDrawList *draw_list = ImGui::GetForegroundDrawList();

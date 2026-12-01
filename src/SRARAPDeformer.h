@@ -43,8 +43,6 @@ public:
     
     void updateMesh();
 
-    bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance);
-    void finishDragging();
     const std::vector<int> &getMovableIndices() const;
     const std::vector<int> &getLockedIndices() const;
     void setVertexMovable(int index);
@@ -69,7 +67,6 @@ private:
     void computeGlobalStep();
 
     float computeCotan(const Vector& u, const Vector& v) const;
-    bool intersectRayWPlane(const Ray& ray, const Vector& planePos, const Vector& planeNormal, Vector& outIntersection);
 
     std::vector<Vector> m_OriginalVertices;
     std::vector<Vector> m_CurrentVertices;
@@ -92,7 +89,6 @@ private:
     std::vector<int> m_FixedIndicesClean;
     std::vector<int> movableIndices; 
     std::vector<int> lockedIndices; 
-    bool isDragging = false; 
 
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_WeightMatrix;
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_ReducedMatrix;

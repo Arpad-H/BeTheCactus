@@ -22,26 +22,6 @@
 
 
 
-static float toRad(float deg) { return deg * M_PI / 180.0f; }
-
-static bool intersectRayPlane(
-    const Ray &ray,
-    const Vector &planePoint,
-    const Vector &planeNormal,
-    Vector &outPos) {
-    float denom = planeNormal.dot(ray.direction);
-    if (fabs(denom) < 1e-6f)
-        return false;
-
-    float t = planeNormal.dot(planePoint - ray.origin) / denom;
-    if (t < 0.0f)
-        return false;
-
-    outPos = ray.origin + ray.direction * t;
-    return true;
-}
-
-
  Model * Application::loadModel(const std::string &string) {
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;
@@ -74,9 +54,7 @@ void Application::setARAPModel(ARAP_Model model) {
 Application::Application(GLFWwindow *pWin, std::string modelType)
     : pWindow(pWin),
       Cam(pWin),
-      m_modelType(modelType),
-      m_SelectedVertexIndex(-1),
-      m_HasSelectedVertex(false) {
+      m_modelType(modelType) {
     pConstShader = new ConstantShader();
     pConstShader->color(Color(1, 1, 1));
     pPhongShader = new PhongShader();
@@ -94,62 +72,15 @@ Application::Application(GLFWwindow *pWin, std::string modelType)
         arapModel = STANDARD;
     }
     loadModel(objectPath);
+}
 
-    Cam.clickModel = [this](const Ray &r) {
-        if (Models.size() < 2) return;
-
-        auto it = Models.begin();
-        std::advance(it, 1);
-        Model* model = *it;
-        if (!model) return;
-
-        if (!m_HasSelectedVertex) {
-            int idx;
-            Vector pos;
-            if (model->pickVertex(r, 0.2f, idx, pos)) {
-                model->clearSelection();
-                model->selectVertex(idx);
-
-                m_SelectedVertexIndex = idx;
-                m_SelectedVertexPos   = pos;
-                m_HasSelectedVertex   = true;
-
-                model->updateMesh();
-            }
-        } else {
-            Vector camDir = Cam.target() - Cam.position();
-            camDir.normalize();
-
-            Vector targetPos;
-            if (intersectRayPlane(r, m_SelectedVertexPos, camDir, targetPos)) {
-                model->deformWithARAP(m_SelectedVertexIndex, targetPos);
-                m_SelectedVertexPos = targetPos;
-            }
-
-            model->clearSelection();
-            m_HasSelectedVertex   = false;
-            m_SelectedVertexIndex = -1;
-        }
-    };
-Cam.dragModel = [this](const Ray& r1, const Ray& r2)
-{
-    auto it = Models.begin();
-    std::advance(it, 1);
-    auto *model = dynamic_cast<Model*>(*it);
-    if (!model) return;
-
-    model->dragVertex(r1, r2, 0.2f);
-};
-
-Cam.finishDraggingModel = [this]()
-{
-    auto it = Models.begin();
-    std::advance(it, 1);
-    auto *model = dynamic_cast<Model*>(*it);
-    if (!model) return;
-
-    model->finishDragging();
-};
+void Application::onWindowResize() {
+    int w = 0, h = 0;
+    glfwGetWindowSize(pWindow, &w, &h);
+    if (w <= 0 || h <= 0) return;  // minimized
+    windowWidth = w;
+    windowHeight = h;
+    Cam.setWindowSize(w, h);
 }
 
 void Application::start() {
@@ -284,16 +215,11 @@ void Application::update(float deltaTime) {
 }
 
 void Application::updateAndDeformModel(Vector targetPos) {
-    auto it = Models.begin(); //TODO only one model for now.
-    Model *model = *it;
-
-    if (!model) return;
+    if (Models.empty()) return;
+    Model *model = Models.front(); // only one model is loaded at a time
     const std::vector<int>& movable = model->getMovableIndices();
     if (movable.empty()) return;
-    m_SelectedVertexIndex = movable.front();
-    model->deformWithARAP(m_SelectedVertexIndex, targetPos);
-    m_SelectedVertexPos = targetPos;
-
+    model->deformWithARAP(movable.front(), targetPos);
 }
 
 void Application::draw() {
@@ -490,17 +416,9 @@ void Application::toggleVertices() {
 }
 
 void Application::resetARAPModel() {
-    if (Models.size() < 2) return;
-
-    auto it = Models.begin();
-    std::advance(it, 1);
-    Model *model = *it;
-
-    if (auto *arap = dynamic_cast<Model *>(model)) {
-        arap->resetVertices();
-        m_HasSelectedVertex = false;
-        m_SelectedVertexIndex = -1;
-    }
+    // Only one model is ever loaded; this used to require two and therefore never reset anything.
+    if (Models.empty()) return;
+    Models.front()->resetVertices();
 }
 
 void Application::performBoxSelection() {

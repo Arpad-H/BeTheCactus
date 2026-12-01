@@ -50,8 +50,6 @@ public:
     void addVertex( float x, float y, float z);
     void addVertex( const Vector& v);
     void addHighlight(float value = 1.0f);
-    void highlightVertex(unsigned int idx, float value = 1.0f);
-    void clearHighlights();
     void end();
 
     void activate();

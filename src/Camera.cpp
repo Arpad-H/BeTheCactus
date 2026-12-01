@@ -73,52 +73,28 @@ void Camera::mouseInput(int x, int y, int Button, int State)
     if (m_LastMouseX == -1) m_LastMouseX = x;
     if (m_LastMouseY == -1) m_LastMouseY = y;
 
-    Ray currentRay = screenPosToRay((double)x, (double)y);
-
-    if (State == GLFW_PRESS)
+    // The camera only handles orbiting with the right button; the left button belongs to the
+    // Application (box selection and the transform gizmo).
+    if (State == GLFW_PRESS && Button == GLFW_MOUSE_BUTTON_RIGHT)
     {
-        if (Button == GLFW_MOUSE_BUTTON_LEFT)
-        {
-            if (!leftPressed)
-            {
-                startRay = currentRay;
-                leftPressed = true;
-            }
-            else
-            {
-                dragModel(startRay, currentRay);
-            }
-        }
-        else if (Button == GLFW_MOUSE_BUTTON_RIGHT)
-        {
-            float dx = (float)(x - m_LastMouseX);
-            float dy = (float)(y - m_LastMouseY);
+        float dx = (float)(x - m_LastMouseX);
+        float dy = (float)(y - m_LastMouseY);
 
-            rotate(dx, dy);
-        }
-        // else if (Button == GLFW_MOUSE_BUTTON_MIDDLE)
-        // {
-        //     zoom((float)(m_LastMouseY - y) * 0.01f);
-        // }
-    }
-    else if (State == GLFW_RELEASE)
-    {
-        if (Button == GLFW_MOUSE_BUTTON_LEFT && leftPressed)
-        {
-            finishDraggingModel();
-            leftPressed = false;
-        }
-
-        if (Button == GLFW_MOUSE_BUTTON_RIGHT)
-        {
-            m_LastMouseX = -1;
-            m_LastMouseY = -1;
-        }
+        rotate(dx, dy);
     }
 
     // update last mouse position AFTER handling input
     m_LastMouseX = x;
     m_LastMouseY = y;
+}
+
+void Camera::setWindowSize(int width, int height)
+{
+    if (width <= 0 || height <= 0) return;  // minimized
+    WindowWidth = width;
+    WindowHeight = height;
+    m_ProjMatrix.perspective((float) M_PI * 65.0f / 180.0f, (float) WindowWidth / (float) WindowHeight, 0.045f,
+                             1000.0f);
 }
 void Camera::scrollCallback(double xoffset, double yoffset)
 {
@@ -222,18 +198,18 @@ Vector Camera::worldToScreen(const Vector &world) const {
 void Camera::updateMouseInput() {
     double xpos, ypos;
     glfwGetCursorPos(pWindow, &xpos, &ypos);
-    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS)
-        mouseInput((int) xpos, (int) ypos, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
-    else if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS)
+    if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS)
         mouseInput((int) xpos, (int) ypos, GLFW_MOUSE_BUTTON_RIGHT, GLFW_PRESS);
-    else if (glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_MIDDLE) == GLFW_PRESS)
-        mouseInput((int) xpos, (int) ypos, GLFW_MOUSE_BUTTON_MIDDLE, GLFW_PRESS);
-    else
-        mouseInput((int) xpos, (int) ypos, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
 }
 
 void Camera::update(bool updateMouse) {
-   if (updateMouse)       updateMouseInput();
+    if (updateMouse) {
+        updateMouseInput();
+    } else {
+        // Not orbiting: forget the last cursor position so the next drag starts without a jump.
+        m_LastMouseX = -1;
+        m_LastMouseY = -1;
+    }
     Vector Pos = position(); //m_Position + m_Panning + m_Zoom + m_Rotation;
     Vector Target = target(); //m_Target + m_Panning;
     m_ViewMatrix.lookAt(Target, m_Up, Pos);

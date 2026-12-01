@@ -18,7 +18,6 @@ public:
     void deselectVertex(int index);
     void clearSelection() override;
     bool isSelected(int index) const;
-    bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
     Vector getVertex(int index) const override;
     void updateMesh() override;
     void resetVertices() override;
@@ -26,8 +25,6 @@ public:
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
     void deformWithARAP(int handleIndex, const Vector& handleTarget) override;
-    bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance) override;
-    void finishDragging() override;
     const std::vector<int>& getMovableIndices() const override;
     const std::vector<int>& getLockedIndices() const override;
     void setVertexMovable(int index) override;
@@ -53,7 +50,6 @@ private:
     std::vector<int> m_LockedIndices;
     
     std::unique_ptr<igl::ARAPData> m_arapData;
-    bool m_isDragging = false;
     
     Eigen::MatrixXd m_V;   // original positions (n x 3)
     Eigen::MatrixXd m_U;   // deformed positions (n x 3)

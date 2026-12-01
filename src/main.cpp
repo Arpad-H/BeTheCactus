@@ -398,13 +398,19 @@ void processInput(GLFWwindow *window) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
-    if (g_App && glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
+    // 'r' resets the model once per key press (not on every frame while the key is held)
+    static bool resetKeyWasDown = false;
+    const bool resetKeyDown = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
+    if (g_App && resetKeyDown && !resetKeyWasDown) {
         g_App->resetARAPModel();
     }
+    resetKeyWasDown = resetKeyDown;
 }
 
 // Called whenever the window size changes
 void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
     // Set the rendering viewport to the new window dimensions
     glViewport(0, 0, width, height);
+    // Keep the camera's projection and the picking/box-selection coordinates in sync
+    if (g_App) g_App->onWindowResize();
 }
