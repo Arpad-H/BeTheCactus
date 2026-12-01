@@ -1,49 +1,82 @@
 cmake_minimum_required(VERSION 3.20)
 
+# All dependencies come from the vcpkg submodule (manifest mode, see vcpkg.json).
 set(CMAKE_TOOLCHAIN_FILE
     "${CMAKE_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake"
     CACHE STRING "Vcpkg toolchain"
 )
+
+# Single-config generators (Makefiles, Ninja) compile without optimization when no build type
+# is given, which makes the ARAP solvers 50-150x slower. Default to Release there.
+# Multi-config generators (Visual Studio, Xcode) choose the configuration at build time:
+# use `cmake --build <dir> --config Release`.
+get_property(ARAP_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT ARAP_IS_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+    message(STATUS "CMAKE_BUILD_TYPE not set, defaulting to Release")
+endif()
 
 project(ARAP-Visualizer LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Source / header collection
-file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS src/*.cpp)
-file(GLOB_RECURSE HEADER_FILES CONFIGURE_DEPENDS include/*.h include/*.hpp)
-
-
-add_executable(${PROJECT_NAME}
-    ${SRC_FILES}
-    ${HEADER_FILES}
+set(ARAP_SOURCES
+    src/AABB.cpp
+    src/AEARAPModel.cpp
+    src/ARAPModel.cpp
     src/Application.cpp
     src/BaseModel.cpp
     src/Camera.cpp
-    src/Vector.cpp
-    src/Matrix.cpp
-        src/Model.cpp
-    src/AABB.cpp
-    src/Texture.cpp
-    src/IndexBuffer.cpp
-    src/VertexBuffer.cpp
     src/Color.cpp
-        src/Shaders/PhongShader.cpp
-        src/Shaders/BaseShader.cpp
+    src/EigenARAPModel.cpp
+    src/IndexBuffer.cpp
+    src/Matrix.cpp
+    src/Model.cpp
     src/RGBImage.cpp
-        src/UIManager.cpp
-        src/UIManager.h
-        src/Shaders/ConstantShader.cpp
-        src/Shaders/ConstantShader.h
-        src/Shaders/PointShader.cpp
-        src/Shaders/PointShader.h
-        src/TransformGizmo.cpp
-        src/TransformGizmo.h
-        src/Shaders/VertexColorShader.cpp
-        src/Shaders/VertexColorShader.h
-        src/SharedEnums.h
+    src/SRARAPDeformer.cpp
+    src/Texture.cpp
+    src/TransformGizmo.cpp
+    src/UIManager.cpp
+    src/Vector.cpp
+    src/VertexBuffer.cpp
+    src/main.cpp
+    src/Shaders/BaseShader.cpp
+    src/Shaders/ConstantShader.cpp
+    src/Shaders/PhongShader.cpp
+    src/Shaders/PointShader.cpp
+    src/Shaders/VertexColorShader.cpp
 )
+
+set(ARAP_HEADERS
+    src/AABB.h
+    src/AEARAPModel.h
+    src/ARAPModel.h
+    src/Application.h
+    src/BaseModel.h
+    src/Camera.h
+    src/Color.h
+    src/EigenARAPModel.h
+    src/IndexBuffer.h
+    src/Matrix.h
+    src/Model.h
+    src/RGBImage.h
+    src/Ray.h
+    src/SRARAPDeformer.h
+    src/SharedEnums.h
+    src/Texture.h
+    src/TransformGizmo.h
+    src/UIManager.h
+    src/Vector.h
+    src/VertexBuffer.h
+    src/Shaders/BaseShader.h
+    src/Shaders/ConstantShader.h
+    src/Shaders/PhongShader.h
+    src/Shaders/PointShader.h
+    src/Shaders/VertexColorShader.h
+)
+
+add_executable(${PROJECT_NAME} ${ARAP_SOURCES} ${ARAP_HEADERS})
 
 # dependencies (vcpkg)
 find_package(glfw3 CONFIG REQUIRED)
@@ -74,4 +107,3 @@ if(UNIX AND NOT APPLE)
 endif()
 
 message(STATUS "Configured for ${CMAKE_SYSTEM_NAME}")
-# filepath: c:/Users/nikol/Downloads/Lectures/Exercises/ARAP_Visualizer/CMakeLists.txt

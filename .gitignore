@@ -1,14 +1,16 @@
-﻿# Default ignored files
-/shelf/
-/workspace.xml
-# Editor-based HTTP Client requests
-/httpRequests/
-# Datasource local storage ignored files
-/dataSources/
-/dataSources.local.xml
-# CLion / IntelliJ
+﻿# CLion / IntelliJ
 .idea/
 cmake-build-*/
+/shelf/
+/workspace.xml
+/httpRequests/
+/dataSources/
+/dataSources.local.xml
+
+# Visual Studio / VS Code
+.vs/
+.vscode/
+CMakeUserPresets.json
 
 # CMake build dirs
 build/
@@ -20,17 +22,10 @@ cmake_install.cmake
 Makefile
 compile_commands.json
 
-# vcpkg build outputs (important!)
-vcpkg
-vcpkg/buildtrees/
-vcpkg/packages/
-vcpkg/downloads/
-vcpkg/installed/
+# ImGui writes its window layout to the working directory
+imgui.ini
 
-# vcpkg artifacts
-vcpkg/.vs/
-vcpkg/vcpkg.exe
-vcpkg/vcpkg
+# vcpkg's own .gitignore covers its build outputs (buildtrees/, downloads/, packages/, ...)
 
 # OS junk
 .DS_Store

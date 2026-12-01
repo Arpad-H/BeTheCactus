@@ -11,11 +11,14 @@
         "opengl3-binding"
       ]
     },
-    "glad",
     "assimp",
-    "stb",
     "freeimage",
     "eigen3",
     "libigl"
-  ]
+  ],
+  "vcpkg-configuration": {
+    "overlay-ports": [
+      "./vcpkg-overlays"
+    ]
+  }
 }

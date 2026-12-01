@@ -1,14 +1,34 @@
 ## Getting started
 
-To build and run the project on Ubuntu, execute the following commands in your terminal:
+All dependencies come from the `vcpkg` git submodule, which CMake uses as its toolchain, so clone with submodules:
 
 ```bash
-mkdir build
-cd build
-cmake ..
-cmake --build .
-./ARAP-Visualizer
+git clone --recurse-submodules https://github.com/Arpad-H/ARAP_Visualizer
+cd ARAP_Visualizer
+# already cloned without submodules? run: git submodule update --init
 ```
+
+The first configure builds every dependency from source (about 15 minutes on a 6-core laptop). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
+
+Always build the **Release** configuration: an unoptimized build makes the ARAP solvers 50–150× slower.
+
+### Linux / macOS
+
+```bash
+cmake -S . -B build                  # CMAKE_BUILD_TYPE defaults to Release
+cmake --build build --config Release -j
+cd build && ./ARAP-Visualizer
+```
+
+### Windows (Visual Studio 2022 or newer)
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+cd build; .\Release\ARAP-Visualizer.exe
+```
+
+The Visual Studio generator ignores `CMAKE_BUILD_TYPE`: without `--config Release`, `cmake --build` produces an unoptimized Debug build. Run the program from the build directory so that `../assets/` is found.
 
 ## Different ARAP classes
 

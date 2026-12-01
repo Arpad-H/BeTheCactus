@@ -115,19 +115,22 @@ bool RGBImage::saveToDisk(const char* Filename) {
         return false;
     }
 
+    // Little-endian byte of a 32-bit header field (explicit truncation instead of a narrowing conversion)
+    auto byteOf = [](unsigned int v) { return static_cast<unsigned char>(v & 0xFFu); };
+
     // BMP-Dateiheader schreiben
     unsigned int fileSize = 54 + 3 * m_Width * m_Height;
     unsigned char fileHeader[14] = {
             'B', 'M',             // Dateityp (Bitmap)
-            fileSize, fileSize >> 8, fileSize >> 16, fileSize >> 24, // Dateigr��e
+            byteOf(fileSize), byteOf(fileSize >> 8), byteOf(fileSize >> 16), byteOf(fileSize >> 24), // Dateigr��e
             0, 0, 0, 0,           // Reserviert
             54, 0, 0, 0           // Offset zum Bild-Datenbereich
     };
 
     unsigned char infoHeader[40] = {
             40, 0, 0, 0,          // Info-Headergr��e
-            m_Width, m_Width >> 8, m_Width >> 16, m_Width >> 24, // Bildbreite
-            -m_Height, -m_Height >> 8, -m_Height >> 16, -m_Height >> 24, // Bildh�he
+            byteOf(m_Width), byteOf(m_Width >> 8), byteOf(m_Width >> 16), byteOf(m_Width >> 24), // Bildbreite
+            byteOf(-m_Height), byteOf(-m_Height >> 8), byteOf(-m_Height >> 16), byteOf(-m_Height >> 24), // Bildh�he
             1, 0,                // Farbebenen (immer 1)
             24, 0,               // Bittiefe (24-Bit RGB)
             0, 0, 0, 0,          // Keine Kompression
