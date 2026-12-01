@@ -15,13 +15,15 @@ IndexBuffer::IndexBuffer() : BufferInitialized(false), WithinBeginAndEnd(false),
 
 IndexBuffer::~IndexBuffer()
 {
-
+    if (BufferInitialized)
+        glDeleteBuffers(1, &IBO);
 }
 
 void IndexBuffer::begin()
 {
     if( BufferInitialized) {
         glDeleteBuffers(1, &IBO);
+        BufferInitialized = false;
     }
     IndexCount = 0;
     Indices.clear();
@@ -45,6 +47,7 @@ void IndexBuffer::end()
 
     IndexCount = (unsigned int)Indices.size();
     glGenBuffers(1, &IBO);
+    BufferInitialized = true;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, IBO);
 
     if(Indices.size() < 0xFFFF)

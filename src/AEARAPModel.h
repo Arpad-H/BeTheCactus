@@ -1,3 +1,4 @@
+#pragma once
 #include "Model.h"
 #include "Vector.h"
 #include <vector>
@@ -15,8 +16,6 @@ public:
 
     const std::vector<int> &getLockedIndices() const;
 
-    virtual void update(float dt) override;
-
     void selectVertex(int index);
 
     void setVertexMovable(int index);
@@ -29,26 +28,18 @@ public:
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos);
     bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance);
     bool intersectRayWPlane(const Ray &ray, const Vector &planePoint, const Vector &planeNormal, Vector &outIntersection);
-    const std::vector<int> &getSelectedIndices() const;
 
     const std::vector<int> &getMovableIndices() const;
-    void buildVertexNormals();
 
     void deformWithARAP(int handleIndex, const Vector& handleTarget);
-    void moveVertexTo(int index, const Vector& newPos);
     Vector getVertex(int index) const;
     void updateMesh();
     void resetVertices();
     void finishDragging();
 
     int getVertexCount() const;
-    void setHandleIndex(int index) { m_HandleIndex = m_VertexMapToClean[index]; }
-    int getHandleIndex() const { return m_HandleIndex; }
-    void setHandleOffset(const Eigen::Vector3f& offset) { m_HandleOffset = offset; }
-    const Eigen::Vector3f& getHandleOffset() const { return m_HandleOffset; }
     void setMaxIterations(int iterations) { m_maxIterations = iterations; }
     int getMaxIterations() const { return m_maxIterations; }
-    bool isFixed(int index) const;
 
     Eigen::MatrixXf& getVertexPositions();
     int getTriangleCount() const { 
@@ -90,8 +81,6 @@ private:
     std::vector<unsigned int> m_CleanIndices;
     
     std::vector<int> m_VertexMapToClean;
-    
-    std::vector<std::vector<int>> m_CleanToOriginal;
 
     std::vector<Eigen::Matrix3f> m_CellRotations;
 
@@ -102,14 +91,13 @@ private:
 
 
     std::vector<int> m_FixedIndicesClean;    
-    int m_HandleIndex; 
-    Eigen::Vector3f m_HandleOffset;
 
     Eigen::SparseMatrix<float, Eigen::RowMajor> weights_Full;
     
     Eigen::SparseMatrix<float, Eigen::RowMajor> L;
     
     Eigen::SimplicialLDLT<Eigen::SparseMatrix<float>> solver;
+    bool m_FactorizationOk = false;
     
     std::vector<int> globalToReduced; 
     std::vector<int> reducedToGlobal; 
@@ -119,5 +107,4 @@ private:
 
     const float normalRadius = 0.5f;      
     const float normalEdgeWeight = 0.1f; 
-    std::vector<Eigen::Vector3f> m_VertexNormals;
 };

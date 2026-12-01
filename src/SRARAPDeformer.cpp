@@ -12,11 +12,11 @@
 #include <array>
 
 SRARAPDeformer::SRARAPDeformer()
-    : Model(), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_HandleIndex(-1), m_TotalArea(0.0f)
+    : Model(), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_TotalArea(0.0f)
 {}
 
 SRARAPDeformer::SRARAPDeformer(const char* path, bool FitSize, Vector initScale)
-    : Model(path, FitSize, initScale), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_HandleIndex(-1), m_TotalArea(0.0f)
+    : Model(path, FitSize, initScale), m_Alpha(0.01f), m_MaxIterations(10), m_LocalRelaxations(2), m_TotalArea(0.0f)
 {
     initializeARAP();
 }
@@ -37,7 +37,6 @@ void SRARAPDeformer::initializeARAP() {
 
     buildTriangleData();
     buildTriangleAdjacency();
-    buildVertexToTriangleMap();
 
     m_TriangleRotations.resize(m_Triangles.size(), Eigen::Matrix3f::Identity());
 
@@ -157,18 +156,6 @@ void SRARAPDeformer::buildTriangleAdjacency() {
     }
 }
 
-void SRARAPDeformer::buildVertexToTriangleMap() {
-    m_VertexToTriangles.clear();
-    m_VertexToTriangles.resize(m_CleanVertices.size());
-
-    for (int t = 0; t < static_cast<int>(m_Triangles.size()); ++t) {
-        const auto& tri = m_Triangles[t];
-        m_VertexToTriangles[tri.vertexIndices[0]].push_back(t);
-        m_VertexToTriangles[tri.vertexIndices[1]].push_back(t);
-        m_VertexToTriangles[tri.vertexIndices[2]].push_back(t);
-    }
-}
-
 void SRARAPDeformer::clearSelection()
 {
     m_FixedIndicesClean.clear();
@@ -269,7 +256,6 @@ void SRARAPDeformer::setVertexLocked(int index) {
 
 void SRARAPDeformer::finishDragging() {
     isDragging = false;
-    m_HandleIndex = -1;
     VertexBuffer& vb = pMeshes[0].VB;
     vb.clearHighlights();
 }
@@ -338,6 +324,9 @@ void SRARAPDeformer::updateGlobalMatrix() {
     m_ReducedMatrix.resize(numFreeVerts, numFreeVerts);
     m_ReducedMatrix.setFromTriplets(reducedTriplets.begin(), reducedTriplets.end());
     m_Solver.compute(m_ReducedMatrix);
+    m_FactorizationOk = (m_Solver.info() == Eigen::Success);
+    if (!m_FactorizationOk)
+        std::cerr << "SRARAPDeformer: factorization failed (is every connected part of the mesh constrained?)" << std::endl;
 }
 
 void SRARAPDeformer::computeLocalStep() {
@@ -382,7 +371,7 @@ void SRARAPDeformer::computeLocalStep() {
 
 void SRARAPDeformer::computeGlobalStep() {
     const int numFree = static_cast<int>(m_ReducedToGlobal.size());
-    if (numFree == 0) return;
+    if (numFree == 0 || !m_FactorizationOk) return;
 
     Eigen::MatrixXf b = Eigen::MatrixXf::Zero(numFree, 3);
 
@@ -487,7 +476,6 @@ void SRARAPDeformer::resetVertices() {
     m_CleanCurrentVertices = m_CleanOriginalVertices;
     for (auto& R : m_TriangleRotations) R = Eigen::Matrix3f::Identity();
     m_FixedIndicesClean.clear();
-    m_HandleIndex = -1;
     updateMesh();
 }
 

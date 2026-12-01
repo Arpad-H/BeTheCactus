@@ -14,15 +14,11 @@ public:
     ARAPModel(const char* ModelFile, bool FitSize, Vector initScale);
     virtual ~ARAPModel();
 
-    virtual void update(float dt) override;
-
     void selectVertex(int index) override;
     void deselectVertex(int index);
     void clearSelection() override;
     bool isSelected(int index) const;
     bool pickVertex(const Ray& ray, float maxDistance, int& outVertexIndex, Vector& outWorldPos) const;
-    const std::vector<int>& getSelectedIndices() const;
-    void moveVertexTo(int index, const Vector& newPos);
     Vector getVertex(int index) const override;
     void updateMesh() override;
     void resetVertices() override;
@@ -30,9 +26,6 @@ public:
     bool isFixed(int index) const;
     const std::vector<int>& getFixedIndices() const { return m_FixedIndices; }
     void deformWithARAP(int handleIndex, const Vector& handleTarget) override;
-    
-    // Add these new overrides
-    void deformWithARAP(const std::vector<int>& handleIndices, const Vector& delta);
     bool dragVertex(const Ray& ray, const Ray& ray2, float maxDistance) override;
     void finishDragging() override;
     const std::vector<int>& getMovableIndices() const override;
@@ -47,17 +40,10 @@ public:
         return { m_F(index, 0), m_F(index, 1), m_F(index, 2) };
     }
 
-    std::vector<int> m_vertexMapToARAP;   
-    std::vector<int> m_vertexMapFromARAP; 
-
-    const Eigen::MatrixXd& getV() const { return m_V; }
-    const Eigen::MatrixXi& getF() const { return m_F; }
+    std::vector<int> m_vertexMapToARAP;
 
 private:
     void initializeARAP();
-    void computeEnergy();
-    void computeLocalStep();
-    void computeGlobalStep();
 
     std::vector<Vector> m_CurrentVertices;
     std::vector<Vector> m_OriginalVertices;
@@ -66,8 +52,7 @@ private:
     std::vector<int> m_MovableIndices;
     std::vector<int> m_LockedIndices;
     
-    std::unique_ptr<igl::ARAPData> m_arapData; 
-    bool m_arapPrecomputed = false;
+    std::unique_ptr<igl::ARAPData> m_arapData;
     bool m_isDragging = false;
     
     Eigen::MatrixXd m_V;   // original positions (n x 3)

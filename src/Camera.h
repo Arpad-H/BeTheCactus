@@ -86,10 +86,8 @@ public:
 protected:
 
 void updateMouseInput();
-    void pan( float dx, float dy);
     void zoom( float dz);
     void rotate( float x, float y );
-    Vector getVSpherePos( float x, float y);
     Vector rotateAxisAngle( Vector v, Vector n, float a);
     Engine::Matrix m_ViewMatrix;
     Engine::Matrix m_ProjMatrix;

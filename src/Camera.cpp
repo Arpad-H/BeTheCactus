@@ -125,17 +125,6 @@ void Camera::scrollCallback(double xoffset, double yoffset)
     zoom((float)yoffset * 0.5f);
 }
 
-void Camera::pan(float dx, float dy) {
-    // calculate panning-plane
-
-    Vector aDir = m_Target - m_Position;
-    aDir.normalize();
-    Vector aRight = aDir.cross(m_Up);
-    aRight.normalize();
-    Vector aUp = aDir.cross(aRight);
-    m_Panning = aRight * dx + aUp * dy;
-}
-
 void Camera::zoom(float dz) {
     const float minDist = 1.0f;
 
@@ -229,20 +218,6 @@ Vector Camera::worldToScreen(const Vector &world) const {
     };
 }
 
-
-Vector Camera::getVSpherePos(float x, float y) {
-    Vector p(1.0f * x / (float) WindowWidth * 2.0f - 1.0f, 1.0f * y / (float) WindowHeight * 2.0f - 1.0f, 0);
-    p.Y = -p.Y;
-
-    float sqrLen = p.lengthSquared();
-
-    if (sqrLen <= 1.0f) {
-        p.Z = sqrt(1 - sqrLen);
-    } else
-        p.normalize();
-
-    return p;
-}
 
 void Camera::updateMouseInput() {
     double xpos, ypos;

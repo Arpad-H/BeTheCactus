@@ -10,7 +10,7 @@
 #include <numeric>
 
 AEARAPModel::AEARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
-    : Model(ModelFile, FitSize, initScale), m_HandleIndex(-1), m_HandleOffset(0.1, 0.1, 0.1) // temp translation
+    : Model(ModelFile, FitSize, initScale)
 {
     initializeARAP();
 }
@@ -59,14 +59,6 @@ void AEARAPModel::mergeDuplicateVertices()
     {
         m_CleanIndices.push_back(m_VertexMapToClean[indices[i]]);
     }
-    
-    m_CleanToOriginal.clear();
-    m_CleanToOriginal.resize(m_CleanVertices.size());
-    for (int i = 0; i < n; ++i)
-    {
-        m_CleanToOriginal[m_VertexMapToClean[i]].push_back(i);
-    }
-    
 }
 
 void AEARAPModel::initializeFixedVertices()
@@ -109,28 +101,6 @@ void AEARAPModel::initializeARAP()
         R = Eigen::Matrix3f::Identity();
     }
 
-    m_VertexNormals.resize(m_CleanVertices.size(), Eigen::Vector3f::Zero());
-
-    const size_t numTriangles = m_CleanIndices.size() / 3;
-    for (size_t t = 0; t < numTriangles; ++t)
-    {
-        int i0 = m_CleanIndices[3*t + 0];
-        int i1 = m_CleanIndices[3*t + 1];
-        int i2 = m_CleanIndices[3*t + 2];
-
-        Eigen::Vector3f v0 = m_CleanVertices[i0].toEigenVector();
-        Eigen::Vector3f v1 = m_CleanVertices[i1].toEigenVector();
-        Eigen::Vector3f v2 = m_CleanVertices[i2].toEigenVector();
-
-        Eigen::Vector3f n = ((v1 - v0).cross(v2 - v0)).normalized();
-
-        m_VertexNormals[i0] += n;
-        m_VertexNormals[i1] += n;
-        m_VertexNormals[i2] += n;
-    }
-
-    for (auto& n : m_VertexNormals)
-        n.normalize();
     std::vector<Eigen::Triplet<float>> lCoefficients = computeARAPWeights();
 
     weights_Full.resize(m_CleanVertices.size(), m_CleanVertices.size());
@@ -201,10 +171,6 @@ bool AEARAPModel::isFixedClean(int cleanIndex) const
            != m_FixedIndicesClean.end();
 }
 
-const std::vector<int>& AEARAPModel::getSelectedIndices() const
-{
-    return m_SelectedIndicesClean;
-}
 const std::vector<int>& AEARAPModel::getMovableIndices() const
 {
     return movableIndices;
@@ -212,11 +178,6 @@ const std::vector<int>& AEARAPModel::getMovableIndices() const
 const std::vector<int>& AEARAPModel::getLockedIndices() const
 {
     return lockedIndices;
-}
-
-void AEARAPModel::update(float dt)
-{
-
 }
 
 void AEARAPModel::updateGlobalMatrix()
@@ -266,7 +227,9 @@ void AEARAPModel::updateGlobalMatrix()
               << " free=" << numFreeVerts << "\n";
 
     solver.compute(L);
-    assert(solver.info() == Eigen::Success);
+    m_FactorizationOk = (solver.info() == Eigen::Success);
+    if (!m_FactorizationOk)
+        std::cerr << "AEARAPModel: factorization failed (is every connected part of the mesh constrained?)" << std::endl;
 }
 
 void AEARAPModel::computeLocalStep()
@@ -310,6 +273,7 @@ void AEARAPModel::computeLocalStep()
 void AEARAPModel::computeGlobalStep()
 {
     const int numFree = static_cast<int>(reducedToGlobal.size());
+    if (!m_FactorizationOk) return;  // keep the current positions instead of writing NaNs
     
     Eigen::VectorXf b_x = Eigen::VectorXf::Zero(numFree);
     Eigen::VectorXf b_y = Eigen::VectorXf::Zero(numFree);
@@ -351,8 +315,6 @@ void AEARAPModel::computeGlobalStep()
     Eigen::VectorXf p_prime_x = solver.solve(b_x);
     Eigen::VectorXf p_prime_y = solver.solve(b_y);
     Eigen::VectorXf p_prime_z = solver.solve(b_z);
-
-    assert(solver.info() == Eigen::Success);
 
     // Update free vertices in clean mesh
     for (int i = 0; i < numFree; ++i)
@@ -404,13 +366,6 @@ void AEARAPModel::updateMesh()
     vb.end();
 }
 
-bool AEARAPModel::isFixed(int index) const
-{
-    if (index < 0 || index >= static_cast<int>(m_VertexMapToClean.size())) return false;
-    int cleanIndex = m_VertexMapToClean[index];
-    return isFixedClean(cleanIndex);
-}
-
 Eigen::MatrixXf & AEARAPModel::getVertexPositions() {
     if (m_V_Render.rows() != m_CurrentVertices.size()) {
         m_V_Render.resize(m_CurrentVertices.size(), 3);
@@ -441,8 +396,6 @@ void AEARAPModel::deformWithARAP(int handleIndex, const Vector& handleTarget)
         m_SelectedIndicesClean.push_back(handleCleanIndex);
     }
     
-    m_HandleIndex = handleCleanIndex;
-
     updateGlobalMatrix();
 
     for (int i = 0; i < m_maxIterations; i++)
@@ -451,19 +404,6 @@ void AEARAPModel::deformWithARAP(int handleIndex, const Vector& handleTarget)
         computeGlobalStep();
 
     }
-    updateMesh();
-}
-
-void AEARAPModel::moveVertexTo(int index, const Vector& newPos)
-{
-    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
-        return;
-
-    if (isFixed(index))
-        return;
-
-    int cleanIndex = m_VertexMapToClean[index];
-    m_CleanCurrentVertices[cleanIndex] = newPos;
     updateMesh();
 }
 
@@ -713,8 +653,6 @@ bool AEARAPModel::intersectRayWPlane(const Ray& ray, const Vector& planePoint, c
 void AEARAPModel::finishDragging()
 {
     isDragging = false;
-    m_HandleIndex = -1;
-    m_HandleOffset = Vector(.1,0.1,0.1).toEigenVector();
 
     VertexBuffer& vb = pMeshes[0].VB;
     vb.clearHighlights();

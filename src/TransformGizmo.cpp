@@ -8,15 +8,11 @@
 #include "Color.h"
 
 TransformGizmo::TransformGizmo()
-    : pShader(new ConstantShader()), position(0, 0, 0) {
+    : pShader(std::make_unique<ConstantShader>()), position(0, 0, 0) {
 }
 
 void TransformGizmo::setPosition(const Vector &pos) {
     position = pos;
-}
-
-void TransformGizmo::update(const Camera &cam) {
-    // later: handle interaction here
 }
 
 void TransformGizmo::draw(const Camera &cam) {
@@ -78,7 +74,6 @@ void TransformGizmo::beginDrag(const Camera &cam, double mx, double my) {
 
     dragStartWorld = intersectDragPlane(cam, mx, my);
     gizmoStartPos = position;
-    dragStartMouseScreen = Eigen::Vector2f(mx, my);
 }
 
 Vector TransformGizmo::updateDrag(const Camera &cam, double mx, double my) {
@@ -116,19 +111,6 @@ static float rayPlaneIntersection(
 void TransformGizmo::endDrag() {
     isDragging = false;
     activeAxis = Axis::None;
-}
-
-Eigen::Vector2f TransformGizmo::projectAxisToScreen(
-    const Camera &cam,
-    Axis axis) const {
-    Vector axisDir =
-            (axis == Axis::X) ? Vector(1, 0, 0) : (axis == Axis::Y) ? Vector(0, 1, 0) : Vector(0, 0, 1);
-
-    Vector p0 = cam.worldToScreen(position);
-    Vector p1 = cam.worldToScreen(position + axisDir);
-
-    Eigen::Vector2f dir = Eigen::Vector2f(p1.X - p0.X, p1.Y - p0.Y);
-    return dir.normalized();
 }
 
 Vector TransformGizmo::intersectDragPlane(

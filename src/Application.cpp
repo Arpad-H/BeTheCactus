@@ -78,12 +78,9 @@ Application::Application(GLFWwindow *pWin, std::string modelType)
       m_SelectedVertexIndex(-1),
       m_HasSelectedVertex(false) {
     pConstShader = new ConstantShader();
-    pVertexColorShader = new VertexColorShader();
     pConstShader->color(Color(1, 1, 1));
     pPhongShader = new PhongShader();
     pPointShader = new PointShader();
-
-    gizmo = TransformGizmo();
 
     glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
@@ -174,8 +171,6 @@ void Application::start() {
 void Application::update(float deltaTime) {
     time += deltaTime;
     this->deltaTime = deltaTime;
-
-    gizmo.update(Cam);
 
     //Check Controll Inputs
     int currentLeftState = glfwGetMouseButton(pWindow, GLFW_MOUSE_BUTTON_LEFT);
@@ -452,6 +447,15 @@ void Application::end() {
         delete *it;
 
     Models.clear();
+
+    delete uiManager;
+    uiManager = nullptr;
+    delete pConstShader;
+    delete pPhongShader;
+    delete pPointShader;
+    pConstShader = nullptr;
+    pPhongShader = nullptr;
+    pPointShader = nullptr;
 }
 
 void Application::setShadingModel(ShadingModel model) {

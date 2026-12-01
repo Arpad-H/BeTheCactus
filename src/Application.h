@@ -20,7 +20,6 @@
 #include "Shaders/ConstantShader.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/PointShader.h"
-#include "Shaders/VertexColorShader.h"
 #include "AssetPath.h"
 class UIManager;
 
@@ -51,11 +50,8 @@ public:
     void draw();
     void end();
 
-    // void setShadingModel(ShadingModel model, bool showWireframe, bool showVertices);
     void setShadingModel(ShadingModel model);
     void setVertexSelectionMode(VertexSelectionMode mode);
-    void showWireframe(bool show) { drawWireframe = show; }
-    void showVertices(bool show) { drawVertices = show; }
     void toggleWireframe();
     void toggleVertices();
     void resetARAPModel();
@@ -69,7 +65,6 @@ protected:
     ModelList Models;
 
     ConstantShader* pConstShader;
-    VertexColorShader* pVertexColorShader;
     PhongShader* pPhongShader;
     PointShader* pPointShader;
 
@@ -77,10 +72,8 @@ protected:
 
     float time;
     float deltaTime;
-    std::chrono::high_resolution_clock::time_point lastFrameTime;
 
-    Engine::Matrix currentView;
-    UIManager* uiManager;
+    UIManager* uiManager = nullptr;
 
     ImVec2 LeftDragBoxStart, LeftDragBoxEnd;
     ImVec2 RightDragBoxStart, RightDragBoxEnd;

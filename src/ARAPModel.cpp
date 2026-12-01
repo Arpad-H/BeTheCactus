@@ -87,7 +87,6 @@ void ARAPModel::initializeARAP()
     m_FixedIndices.assign(order.begin(), order.begin() + numFixed);
 
     m_arapData = std::make_unique<igl::ARAPData>();
-    m_arapPrecomputed = false;
 
     std::cout << "ARAP initialized with " << nARAP << " unique vertices. Fixed " << m_FixedIndices.size() << " base vertices." << std::endl;
 }
@@ -234,34 +233,6 @@ bool ARAPModel::isSelected(int index) const
     return std::find(m_SelectedIndices.begin(), m_SelectedIndices.end(), index) != m_SelectedIndices.end();
 }
 
-const std::vector<int>& ARAPModel::getSelectedIndices() const
-{
-    return m_SelectedIndices;
-}
-
-void ARAPModel::update(float dt)
-{
-    computeEnergy();
-
-    computeLocalStep();
-
-    computeGlobalStep();
-
-    updateMesh();
-}
-
-void ARAPModel::computeEnergy()
-{
-}
-
-void ARAPModel::computeLocalStep()
-{
-}
-
-void ARAPModel::computeGlobalStep()
-{
-}
-
 void ARAPModel::updateMesh()
 {
     if (MeshCount == 0) return;
@@ -342,18 +313,6 @@ bool ARAPModel::isFixed(int arapIndex) const
     return std::find(m_FixedIndices.begin(), m_FixedIndices.end(), arapIndex) != m_FixedIndices.end();
 }
 
-void ARAPModel::moveVertexTo(int index, const Vector& newPos)
-{
-    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
-        return;
-
-    if (isFixed(index))
-        return;
-
-    m_CurrentVertices[index] = newPos;
-    updateMesh();
-}
-
 void ARAPModel::resetVertices()
 {
     if (m_OriginalVertices.empty())
@@ -361,8 +320,6 @@ void ARAPModel::resetVertices()
 
     m_CurrentVertices = m_OriginalVertices;
     m_U = m_V;
-
-    m_arapPrecomputed = false;
 
     clearSelection();
     updateMesh();

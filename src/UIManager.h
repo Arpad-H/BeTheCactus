@@ -29,8 +29,6 @@ public:
 
     void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
 
-    void update(float dtime);
-
     void setAppListener(Application *app) { application = app; }
 
     void setWindowSize(int w, int h);
@@ -47,14 +45,10 @@ protected:
     ImTextureID flatShadedIconID;
     ImTextureID showWireframeIconID;
 
-
-    void scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight);
     std::vector<std::string> g_ObjFiles;
     float time = 0;
     int ticks = 0;
     float avgFPS;
-
-    ImDrawList* draw_list;
 };
 
 

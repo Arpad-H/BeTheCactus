@@ -62,7 +62,6 @@ private:
     void mergeDuplicateVertices();
     void buildTriangleData();
     void buildTriangleAdjacency();
-    void buildVertexToTriangleMap();
     void buildVertexLaplacian();
     
     void updateGlobalMatrix();
@@ -83,7 +82,6 @@ private:
 
     std::vector<TriangleData> m_Triangles;
     std::vector<Eigen::Matrix3f> m_TriangleRotations;
-    std::vector<std::vector<int>> m_VertexToTriangles;
 
     float m_TotalArea;
     float m_Alpha;
@@ -94,12 +92,12 @@ private:
     std::vector<int> m_FixedIndicesClean;
     std::vector<int> movableIndices; 
     std::vector<int> lockedIndices; 
-    int m_HandleIndex;
     bool isDragging = false; 
 
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_WeightMatrix;
     Eigen::SparseMatrix<float, Eigen::RowMajor> m_ReducedMatrix;
     Eigen::SimplicialLDLT<Eigen::SparseMatrix<float>> m_Solver;
+    bool m_FactorizationOk = false;
     Eigen::MatrixXf m_V_Render;  
 
     std::vector<int> m_GlobalToReduced;

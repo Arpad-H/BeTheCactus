@@ -25,6 +25,8 @@ Model::Model(const char* ModelFile, bool FitSize, Vector initScale) : pMeshes(NU
 Model::~Model()
 {
     deleteNodes(&RootNode);
+    delete[] pMeshes;     // frees the meshes' vertex/index buffers on the GPU as well
+    delete[] pMaterials;
 }
 
 void Model::deleteNodes(Node* pNode)
@@ -57,6 +59,7 @@ bool Model::load(const char* ModelFile, bool FitSize, Vector initScale)
     loadMaterials(pScene);
     loadNodes(pScene);
 
+    aiReleaseImport(pScene);  // everything needed was copied above
     return true;
 }
 

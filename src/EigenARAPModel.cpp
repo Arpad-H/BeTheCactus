@@ -10,7 +10,7 @@
 #include <numeric>
 
 EigenARAPModel::EigenARAPModel(const char *ModelFile, bool FitSize, Vector initScale)
-    : Model(ModelFile, FitSize, initScale), m_HandleIndex(-1), m_HandleOffset(0.1, 0.1, 0.1) // temp translation
+    : Model(ModelFile, FitSize, initScale)
 {
     initializeARAP();
 }
@@ -51,12 +51,6 @@ void EigenARAPModel::mergeDuplicateVertices() {
     m_CleanIndices.reserve(indices.size());
     for (size_t i = 0; i < indices.size(); ++i) {
         m_CleanIndices.push_back(m_VertexMapToClean[indices[i]]);
-    }
-
-    m_CleanToOriginal.clear();
-    m_CleanToOriginal.resize(m_CleanVertices.size());
-    for (int i = 0; i < n; ++i) {
-        m_CleanToOriginal[m_VertexMapToClean[i]].push_back(i);
     }
 }
 
@@ -201,19 +195,12 @@ bool EigenARAPModel::isFixedClean(int cleanIndex) const {
            != m_FixedIndicesClean.end();
 }
 
-const std::vector<int> &EigenARAPModel::getSelectedIndices() const {
-    return m_SelectedIndicesClean;
-}
-
 const std::vector<int> &EigenARAPModel::getMovableIndices() const {
     return movableIndices;
 }
 
 const std::vector<int> &EigenARAPModel::getLockedIndices() const {
     return lockedIndices;
-}
-
-void EigenARAPModel::update(float dt) {
 }
 
 void EigenARAPModel::updateGlobalMatrix() {
@@ -255,7 +242,9 @@ void EigenARAPModel::updateGlobalMatrix() {
             << " free=" << numFreeVerts << "\n";
 
     solver.compute(L);
-    assert(solver.info() == Eigen::Success);
+    m_FactorizationOk = (solver.info() == Eigen::Success);
+    if (!m_FactorizationOk)
+        std::cerr << "EigenARAPModel: factorization failed (is every connected part of the mesh constrained?)" << std::endl;
 }
 
 void EigenARAPModel::computeLocalStep() {
@@ -295,6 +284,7 @@ void EigenARAPModel::computeLocalStep() {
 
 void EigenARAPModel::computeGlobalStep() {
     const int numFree = static_cast<int>(reducedToGlobal.size());
+    if (!m_FactorizationOk) return;  // keep the current positions instead of writing NaNs
 
     Eigen::VectorXf b_x = Eigen::VectorXf::Zero(numFree);
     Eigen::VectorXf b_y = Eigen::VectorXf::Zero(numFree);
@@ -333,8 +323,6 @@ void EigenARAPModel::computeGlobalStep() {
     Eigen::VectorXf p_prime_x = solver.solve(b_x);
     Eigen::VectorXf p_prime_y = solver.solve(b_y);
     Eigen::VectorXf p_prime_z = solver.solve(b_z);
-
-    assert(solver.info() == Eigen::Success);
 
     // Update free vertices in clean mesh
     for (int i = 0; i < numFree; ++i) {
@@ -379,12 +367,6 @@ void EigenARAPModel::updateMesh() {
     vb.end();
 }
 
-bool EigenARAPModel::isFixed(int index) const {
-    if (index < 0 || index >= static_cast<int>(m_VertexMapToClean.size())) return false;
-    int cleanIndex = m_VertexMapToClean[index];
-    return isFixedClean(cleanIndex);
-}
-
 Eigen::MatrixXf &EigenARAPModel::getVertexPositions() {
     if (m_V_Render.rows() != m_CurrentVertices.size()) {
         m_V_Render.resize(m_CurrentVertices.size(), 3);
@@ -414,26 +396,12 @@ void EigenARAPModel::deformWithARAP(int handleIndex, const Vector &handleTarget)
         m_SelectedIndicesClean.push_back(handleCleanIndex);
     }
 
-    m_HandleIndex = handleCleanIndex;
-
     updateGlobalMatrix();
 
     for (int i = 0; i < m_maxIterations; i++) {
         computeLocalStep();
         computeGlobalStep();
     }
-    updateMesh();
-}
-
-void EigenARAPModel::moveVertexTo(int index, const Vector &newPos) {
-    if (index < 0 || index >= static_cast<int>(m_CurrentVertices.size()))
-        return;
-
-    if (isFixed(index))
-        return;
-
-    int cleanIndex = m_VertexMapToClean[index];
-    m_CleanCurrentVertices[cleanIndex] = newPos;
     updateMesh();
 }
 
@@ -633,8 +601,6 @@ bool intersectRayWPlane(const Ray &ray, const Vector &planePoint, const Vector &
 
 void EigenARAPModel::finishDragging() {
     isDragging = false;
-    m_HandleIndex = -1;
-    m_HandleOffset = Vector(.1, 0.1, 0.1).toEigenVector();
 
     VertexBuffer &vb = pMeshes[0].VB;
     vb.clearHighlights();

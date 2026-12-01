@@ -46,7 +46,6 @@ set(ARAP_SOURCES
     src/Shaders/ConstantShader.cpp
     src/Shaders/PhongShader.cpp
     src/Shaders/PointShader.cpp
-    src/Shaders/VertexColorShader.cpp
 )
 
 set(ARAP_HEADERS
@@ -75,7 +74,6 @@ set(ARAP_HEADERS
     src/Shaders/ConstantShader.h
     src/Shaders/PhongShader.h
     src/Shaders/PointShader.h
-    src/Shaders/VertexColorShader.h
 )
 
 add_executable(${PROJECT_NAME} ${ARAP_SOURCES} ${ARAP_HEADERS})

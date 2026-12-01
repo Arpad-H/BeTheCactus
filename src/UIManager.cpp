@@ -210,10 +210,6 @@ void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode)
     );
 }
 
-void UIManager::update(float dtime) {
-}
-
-
 void UIManager::setWindowSize(int w, int h) {
     this->width = w;
     this->height = h;
@@ -224,13 +220,3 @@ void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
     draw_list->AddRect(pos1, pos2, IM_COL32(255, 165, 0, 255), 0.0f, 0, 2.0f);
 }
 
-void UIManager::scaleImage(float maxWidth, float maxHeight, int &scaledWidth, int &scaledHeight) {
-    float scaleWidth = maxWidth / width;
-    float scaleHeight = maxHeight / height;
-
-    // Choose the smaller scale factor to maintain aspect ratio
-    float scaleFactor = std::min(scaleWidth, scaleHeight);
-
-    scaledWidth = (int) (width * scaleFactor);
-    scaledHeight = (int) (height * scaleFactor);
-}

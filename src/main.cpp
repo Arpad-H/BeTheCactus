@@ -20,7 +20,6 @@
 #include <string>
 #include <cmath>
 #include <iomanip>
-#include <variant>
 #include <filesystem>
 #include "AssetPath.h"
 
@@ -37,22 +36,10 @@ struct EvaluationMetrics {
 
 // Settings
 
-const unsigned int SCR_WIDTH = 1929;
+const unsigned int SCR_WIDTH = 1920;
 
 const unsigned int SCR_HEIGHT = 1080;
 
-//for postprocessing
-float rectangleVertices[] =
-{
-    // Coords    // texCoords
-    -1.0f, 1.0f, 0.0f, 1.0f,
-    -1.0f, -1.0f, 0.0f, 0.0f,
-    1.0f, -1.0f, 1.0f, 0.0f,
-
-    -1.0f, 1.0f, 0.0f, 1.0f,
-    1.0f, -1.0f, 1.0f, 0.0f,
-    1.0f, 1.0f, 1.0f, 1.0f
-};
 unsigned int msaa_samples = 4;
 
 Application* g_App = nullptr;
@@ -62,20 +49,6 @@ auto lastFrameTime = std::chrono::high_resolution_clock::now();
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 
 void processInput(GLFWwindow *window);
-
-void configureImGuiStyle();
-void renderUI();
-
-void saveScreenshot(const char* filename, int width, int height) {
-    BYTE* pixels = new BYTE[3 * width * height];
-    glReadPixels(0, 0, width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels);
-
-    FIBITMAP* image = FreeImage_ConvertFromRawBits(pixels, width, height, 3 * width, 24, 0x0000FF, 0xFF0000, 0x00FF00, false);
-    FreeImage_Save(FIF_PNG, image, filename, 0);
-
-    FreeImage_Unload(image);
-    delete[] pixels;
-}
 
 double calculateMeshVolume(std::unique_ptr<Model>& model) {
     double totalVolume = 0.0;
@@ -329,47 +302,7 @@ void runEvaluation(GLFWwindow* window, std::string modelType, std::string modelP
 }
 
 int main(int argc, char** argv) {
-    FreeImage_Initialise();
-    // create window
-    if (!glfwInit()) {
-        fprintf(stderr, "ERROR: could not start GLFW3\n");
-        return 1;
-    }
-
-    glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
-
-    GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
-    if (window == NULL) {
-        std::cout << "Failed to create GLFW window" << std::endl;
-        glfwTerminate();
-        return -1;
-    }
-    glfwMakeContextCurrent(window);
-    glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
-
-    glewExperimental = GL_TRUE;
-    glewInit();
-
-    // Create Frame Buffer Object for the scene to render to
-    GLuint sceneFBO;
-    glGenFramebuffers(1, &sceneFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
-    // Create Framebuffer Texture for the scene
-    GLuint sceneTexture;
-    glGenTextures(1, &sceneTexture);
-    glBindTexture(GL_TEXTURE_2D, sceneTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, SCR_WIDTH, SCR_HEIGHT, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-    // glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, msaa_samples, GL_RGB, WindowWidth, WindowHeight,GL_TRUE);
-    //not needed with multisampling just leave it here incase
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    GLenum Error = glGetError();
-    std::cout << "Error: " << Error << std::endl;
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTexture, 0);
-
-    std::string selectedType = "arap"; 
+    std::string selectedType = "arap";
     bool isEvalMode = false;
     bool noGT = false;
     std::string modelPathIn = "";
@@ -386,6 +319,28 @@ int main(int argc, char** argv) {
         }
     }
 
+    FreeImage_Initialise();
+    // create window
+    if (!glfwInit()) {
+        fprintf(stderr, "ERROR: could not start GLFW3\n");
+        return 1;
+    }
+
+    glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
+    // The evaluation only needs an OpenGL context (the models own GPU buffers), not a visible window.
+    if (isEvalMode) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
+    GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
+    if (window == NULL) {
+        std::cout << "Failed to create GLFW window" << std::endl;
+        glfwTerminate();
+        return -1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
+
+    glewExperimental = GL_TRUE;
+    glewInit();
 
     if (isEvalMode) {
         runEvaluation(window, selectedType, modelPathIn, !noGT);
@@ -400,7 +355,6 @@ int main(int argc, char** argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    configureImGuiStyle();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 410");
 
@@ -453,23 +407,4 @@ void processInput(GLFWwindow *window) {
 void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
     // Set the rendering viewport to the new window dimensions
     glViewport(0, 0, width, height);
-}
-
-void configureImGuiStyle() {
-    // ImGuiIO& io = ImGui::GetIO(); (void)io;
-    // ImGui::StyleColorsDark();
-    // ImGuiStyle& style = ImGui::GetStyle();
-    // ImVec4* colors = style.Colors;
-    // colors[ImGuiCol_WindowBg] = ImVec4(0.1f, 0.1f, 0.1f, 0.00f);
-    // style.Colors[ImGuiCol_Button] = ImVec4(0.1f, 0.1f, 0.1f, 1.0f);
-    // style.Colors[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.7f);
-    // style.FrameBorderSize = 2.0f;
-    // style.FramePadding = ImVec2(50.0f, 25.0f);
-}
-
-void renderUI() {
-    ImGui::Begin("Shading Model");
-    ImGui::End();
-    ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
