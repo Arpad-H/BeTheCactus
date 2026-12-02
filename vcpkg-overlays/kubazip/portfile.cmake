@@ -1,6 +1,9 @@
-# Overlay of vcpkg's kubazip 0.3.6 port (assimp dependency) with a corrected SHA512.
-# GitHub's tarball for tag v0.3.6 (commit 02f1934) now has different bytes than when vcpkg
-# pinned it (see microsoft/vcpkg#55200); its contents were verified identical to the tag's tree.
+# Overlay of vcpkg's kubazip 0.3.6 port (an assimp dependency); only the SHA512 differs.
+# Upstream rewrote its git history in 2026, which moved tag v0.3.6 from commit e630180 to 02f1934
+# (see microsoft/vcpkg#55200). GitHub's tarballs contain the commit id, so the hash changed. The
+# sources did not: both commits have the same tree (15788385), and archiving e630180 (still
+# fetchable, signed by GitHub) reproduces the SHA512 that vcpkg pinned.
+# Delete this overlay when the vcpkg submodule is updated; newer vcpkg versions have a working hash.
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH

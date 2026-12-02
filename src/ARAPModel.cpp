@@ -8,8 +8,9 @@ ARAPModel::ARAPModel(const char* ModelFile, bool FitSize, Vector initScale)
 {
     // Interactive defaults: libigl's iterations dominate its frame time (~11 ms per iteration on the
     // bunny), so the GUI runs 5 per frame and keeps refining after a drag ends (up to 300 more).
-    // Measured on a large drag: 4x the frame rate of the former 20 per frame, with a final pose about
-    // as converged. The evaluation sets its own iteration count (--iters).
+    // Measured on a large drag against the former 20 per frame: 4x the frame rate; the settled pose is
+    // closer to the converged one on the bunny, equally close on the cactus, slightly less on the cow.
+    // The evaluation sets its own iteration count (--iters).
     setIterations(5);
     setSettleBudget(300);
     if (m_Rest.empty()) return;
