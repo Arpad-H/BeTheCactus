@@ -8,6 +8,13 @@
 #include "AssetPath.h"
 
 
+// Where the windows appear as long as there is no imgui.ini yet; without this ImGui stacks them all in
+// one spot, barely wider than their labels. Height 0 = fit the contents.
+static void firstRunLayout(float y) {
+    ImGui::SetNextWindowPos(ImVec2(10, y), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(250, 0), ImGuiCond_FirstUseEver);
+}
+
 UIManager::UIManager() {
     const Texture *shadedViewButtonTex = Texture::LoadShared(assetPath("shadedView.png").c_str());
     shadedIconID = (intptr_t) shadedViewButtonTex->getTextureID();
@@ -37,6 +44,7 @@ void UIManager::scanAssetDirectory() {
 }
 
 void UIManager::showModelSelection() {
+    firstRunLayout(40);
     ImGui::Begin("Model Selection");
     static int selectedIndex = -1;
 
@@ -102,6 +110,7 @@ void UIManager::showSceneStats() {
 }
 
 void UIManager::showShadingMenu() {
+    firstRunLayout(130);
     ImGui::Begin("Shading Model");
 
     if (ImGui::ImageButton("noShading", noShadingIconID, {32, 32})) {
@@ -149,6 +158,7 @@ void UIManager::showShadingMenu() {
 }
 
 void UIManager::showVertexMarkingMenu() {
+    firstRunLayout(215);
     ImGui::Begin("Mark Vertex Actions");
 
     if (ImGui::Button("Movable")) {
