@@ -57,6 +57,7 @@ public:
     void toggleVertices();
     void resetARAPModel();
     void setARAPModel(ARAP_Model model);
+    ARAP_Model currentARAPModel() const { return arapModel; }
     // Call when the window size changes: keeps picking, box selection and the projection in sync.
     void onWindowResize();
 

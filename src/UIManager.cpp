@@ -61,7 +61,7 @@ void UIManager::showModelSelection() {
         ImGui::EndCombo();
     }
 
-    static ARAP_Model selectedARAPModel = STANDARD;
+    const ARAP_Model selectedARAPModel = application->currentARAPModel();
     const char* ARAP_ModelNames[] = {
         "SR",
         "Eigen",
@@ -78,8 +78,7 @@ void UIManager::showModelSelection() {
             bool selected = (selectedARAPModel == i);
             if (ImGui::Selectable(ARAP_ModelNames[i], selected))
             {
-                selectedARAPModel = static_cast<ARAP_Model>(i);
-                application->setARAPModel(selectedARAPModel);
+                application->setARAPModel(static_cast<ARAP_Model>(i));
             }
 
             if (selected)
