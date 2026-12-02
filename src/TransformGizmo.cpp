@@ -172,8 +172,8 @@ float TransformGizmo::computeWorldScaleForScreenSize(
     // Project gizmo origin
     Vector screenPos = cam.worldToScreen(worldPos);
 
-    // Offset 1 world unit in X
-    Vector screenPosOffset = cam.worldToScreen(worldPos + Vector(1, 0, 0));
+    // Offset 1 world unit parallel to the screen, so the size does not depend on the view direction
+    Vector screenPosOffset = cam.worldToScreen(worldPos + cam.right());
 
     float pixelsPerWorldUnit =
             (screenPosOffset - screenPos).length();
