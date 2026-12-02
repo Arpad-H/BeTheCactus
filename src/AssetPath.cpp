@@ -15,6 +15,7 @@
 #endif
 #include <windows.h>
 #elif defined(__APPLE__)
+#include <cstdint>
 #include <mach-o/dyld.h>
 #endif
 
