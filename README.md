@@ -1,9 +1,11 @@
+This project started as a copy of [Arpad-H/ARAP_Visualizer](https://github.com/Arpad-H/ARAP_Visualizer) at commit `4bc2f67` and is developed separately. Changes made here do not go into that repository.
+
 ## Getting started
 
 All dependencies come from the `vcpkg` git submodule, which CMake uses as its toolchain, so clone with submodules:
 
 ```bash
-git clone --recurse-submodules https://github.com/Arpad-H/ARAP_Visualizer
+git clone --recurse-submodules <repository-url> ARAP_Visualizer
 cd ARAP_Visualizer
 # already cloned without submodules? run: git submodule update --init
 ```
