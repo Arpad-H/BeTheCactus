@@ -96,7 +96,7 @@ void UIManager::showSceneStats() {
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::Begin("SceneStats", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize |
-                 ImGuiWindowFlags_NoFocusOnAppearing);
+                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoInputs);  // only text: clicks go to the scene
 
     ImGui::Text("fps: %d", (int) avgFPS);
     ImGui::End();

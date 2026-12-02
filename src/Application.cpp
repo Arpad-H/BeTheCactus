@@ -111,8 +111,12 @@ void Application::update(float deltaTime) {
     glfwGetCursorPos(pWindow, &mx, &my);
     ImVec2 mousePos((float) mx, (float) my);
 
+    // A press on an ImGui window belongs to the UI: it must not start a box selection, grab the gizmo
+    // underneath or orbit the camera. Drags that started in the scene may end anywhere.
+    const bool mouseOverUI = ImGui::GetIO().WantCaptureMouse;
+
     // LEFT PRESS
-    if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE) {
+    if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE && !mouseOverUI) {
 
         // The gizmo is only shown (and can only be grabbed) while there are movable vertices.
         const bool gizmoActive = !Models.empty() && !Models.front()->getMovableIndices().empty();
@@ -180,7 +184,7 @@ void Application::update(float deltaTime) {
     }
 
     // RIGHT PRESS
-    if (currentRightState == GLFW_PRESS && lastRightState == GLFW_RELEASE) {
+    if (currentRightState == GLFW_PRESS && lastRightState == GLFW_RELEASE && !mouseOverUI) {
         RightDragBoxStart = mousePos;
         RightDragBoxEnd = mousePos;
         isRightSelecting = true;
@@ -203,8 +207,8 @@ void Application::update(float deltaTime) {
     }
     // RIGHT RELEASE
     if (lastRightState == GLFW_PRESS && currentRightState == GLFW_RELEASE) {
-        if (isRightDragging) {
-        } else {
+        // A right click in the scene (no drag) cancels the selection mode
+        if (isRightSelecting && !isRightDragging) {
             setVertexSelectionMode(NOSELECTION);
         }
 
