@@ -1,4 +1,4 @@
-This project started as a copy of [Arpad-H/ARAP_Visualizer](https://github.com/Arpad-H/ARAP_Visualizer) at commit `4bc2f67` and is developed separately. Changes made here do not go into that repository.
+This project started as a copy of [Arpad-H/ARAP_Visualizer](https://github.com/Arpad-H/ARAP_Visualizer)
 
 ## Getting started
 
@@ -10,7 +10,7 @@ cd BeTheCactus
 # already cloned without submodules? run: git submodule update --init
 ```
 
-The first configure downloads and builds every dependency from source (about 7 to 10 minutes on a 6-core laptop with a fast connection). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
+The first configure downloads and builds every dependency from source. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
 
 Always build the **Release** configuration: an unoptimized build makes the ARAP solvers 50–150× slower. When the compiler supports OpenMP (MSVC, GCC, or Clang with libomp), the rotation-fitting steps run on all cores; otherwise they run serially.
 
