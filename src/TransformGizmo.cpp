@@ -3,6 +3,7 @@
 //
 #include <GL/glew.h>
 #include "TransformGizmo.h"
+#include <algorithm>
 #include <cfloat>
 #include "Camera.h"
 #include "Color.h"
@@ -29,7 +30,7 @@ void TransformGizmo::draw(const Camera &cam) {
     drawLine(position, position + Vector(0, 0, scale), cam, thickness);
 }
 
-//TODO currently infinite axis length. should be capped to a certain length
+// Only the drawn part of each axis can be grabbed, so a box selection can start anywhere else.
 bool TransformGizmo::isHoveringAxis(const Camera &cam, double mx, double my) {
     Ray ray = cam.screenPosToRay(mx, my);
 
@@ -54,7 +55,7 @@ bool TransformGizmo::isHoveringAxis(const Camera &cam, double mx, double my) {
     float best = pickRadius;
 
     for (auto &a: axes) {
-        float d = distanceRayToLine(
+        float d = distanceRayToSegment(
             ray,
             position,
             a.dir * scale);
@@ -183,27 +184,28 @@ float TransformGizmo::computeWorldScaleForScreenSize(
     return desiredPixels / pixelsPerWorldUnit;
 }
 
-float TransformGizmo::distanceRayToLine(
+// Distance between the ray's line and the segment from start to start + extent.
+float TransformGizmo::distanceRayToSegment(
     const Ray &ray,
-    const Vector &lineOrigin,
-    const Vector &lineDir) {
-    Vector w0 = ray.origin - lineOrigin;
+    const Vector &start,
+    const Vector &extent) const {
+    Vector w0 = ray.origin - start;
 
     float a = ray.direction.dot(ray.direction);
-    float b = ray.direction.dot(lineDir);
-    float c = lineDir.dot(lineDir);
+    float b = ray.direction.dot(extent);
+    float c = extent.dot(extent);
     float d = ray.direction.dot(w0);
-    float e = lineDir.dot(w0);
+    float e = extent.dot(w0);
 
     float denom = a * c - b * b;
     if (fabs(denom) < 1e-6f)
         return FLT_MAX;
 
-    float sc = (b * e - c * d) / denom;
-    float tc = (a * e - b * d) / denom;
+    // closest point of the two infinite lines, limited to the segment; then project it onto the ray
+    float tc = std::clamp((a * e - b * d) / denom, 0.0f, 1.0f);
+    Vector onSegment = start + extent * tc;
+    float sc = ray.direction.dot(onSegment - ray.origin) / a;
+    Vector onRay = ray.origin + ray.direction * sc;
 
-    Vector pRay = ray.origin + ray.direction * sc;
-    Vector pLine = lineOrigin + lineDir * tc;
-
-    return (pRay - pLine).length();
+    return (onRay - onSegment).length();
 }

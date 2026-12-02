@@ -51,7 +51,7 @@ private:
         const Camera& cam,
         float desiredPixels) const;
 
-    float distanceRayToLine(const Ray &ray, const Vector &lineOrigin, const Vector &lineDir);
+    float distanceRayToSegment(const Ray &ray, const Vector &start, const Vector &extent) const;
     void drawLine(const Vector &a, const Vector &b,const Camera &cam, const float thickness = 2.0f);
 };
 
