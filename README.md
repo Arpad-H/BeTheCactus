@@ -8,7 +8,7 @@ cd ARAP_Visualizer
 # already cloned without submodules? run: git submodule update --init
 ```
 
-The first configure builds every dependency from source (about 12 minutes on a 6-core laptop). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
+The first configure downloads and builds every dependency from source (about 7 to 10 minutes on a 6-core laptop with a fast connection). Later configures reuse vcpkg's binary cache and take seconds. You need CMake 3.20 or newer and a C++20 compiler. On Linux, vcpkg may ask you to install some system packages (X11/OpenGL development headers) on the first run.
 
 Always build the **Release** configuration: an unoptimized build makes the ARAP solvers 50–150× slower. When the compiler supports OpenMP (MSVC, GCC, or Clang with libomp), the rotation-fitting steps run on all cores; otherwise they run serially.
 
@@ -29,6 +29,8 @@ cmake --build build --config Release
 ```
 
 The Visual Studio generator ignores `CMAKE_BUILD_TYPE`: without `--config Release`, `cmake --build` produces an unoptimized Debug build.
+
+Clone into a folder with a short path (at most about 85 characters) that contains only ASCII characters; spaces are fine. With a longer path the first configure fails while building draco, because its files exceed Windows' 260-character limit. With characters such as `ü` or `日` vcpkg cannot run its own tools ("unable to detect the active compiler's information").
 
 The program finds the `assets/` folder from any working directory: the build records the source tree's `assets/` path, and an `assets/` folder next to the executable also works. To use a different folder, set the `ARAP_ASSET_DIR` environment variable.
 
