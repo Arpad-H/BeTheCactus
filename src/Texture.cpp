@@ -36,7 +36,8 @@ const Texture* Texture::LoadShared(const char* Filename)
 {
     std::string path = Filename;
 
-    std::transform(path.begin(), path.end(), path.begin(), ::tolower);
+    // tolower needs unsigned char values (UTF-8 paths may contain bytes above 127)
+    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) { return (char)::tolower(c); });
 
     SharedTexMap::iterator it = SharedTextures.find( path);
 

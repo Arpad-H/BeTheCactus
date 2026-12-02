@@ -53,7 +53,11 @@ bool looksLikeAssetDir(const fs::path& dir) {
 
 std::string resolveAssetDir() {
     std::vector<fs::path> candidates;
+#if defined(_WIN32)
+    if (const wchar_t* env = _wgetenv(L"ARAP_ASSET_DIR"); env && *env) candidates.emplace_back(env);
+#else
     if (const char* env = std::getenv("ARAP_ASSET_DIR"); env && *env) candidates.emplace_back(env);
+#endif
 #ifdef ARAP_ASSET_DIR_DEFAULT
     candidates.emplace_back(ARAP_ASSET_DIR_DEFAULT);
 #endif
@@ -67,7 +71,7 @@ std::string resolveAssetDir() {
 
     for (const fs::path& c : candidates) {
         if (looksLikeAssetDir(c)) {
-            std::string dir = c.lexically_normal().generic_string();
+            std::string dir = pathToUtf8(c.lexically_normal());
             if (dir.empty() || dir.back() != '/') dir += '/';
             return dir;
         }
@@ -85,4 +89,13 @@ const std::string& assetDir() {
 
 std::string assetPath(const std::string& relativePath) {
     return assetDir() + relativePath;
+}
+
+std::filesystem::path utf8ToPath(const std::string& utf8) {
+    return fs::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+std::string pathToUtf8(const std::filesystem::path& path) {
+    const std::u8string utf8 = path.generic_u8string();
+    return std::string(utf8.begin(), utf8.end());
 }

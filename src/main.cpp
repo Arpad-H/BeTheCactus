@@ -235,9 +235,9 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
     const std::string& assetDirectory = assetDir();
 
     std::vector<std::string> objFiles;
-    for (const auto& entry : std::filesystem::directory_iterator(assetDirectory)) {
+    for (const auto& entry : std::filesystem::directory_iterator(utf8ToPath(assetDirectory))) {
         if (entry.is_regular_file() && entry.path().extension() == ".obj") {
-            objFiles.push_back(entry.path().string());
+            objFiles.push_back(pathToUtf8(entry.path()));
         }
     }
     std::sort(objFiles.begin(), objFiles.end());
@@ -256,7 +256,7 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
     int modelCount = 0;
 
     for (const auto& modelPath : objFiles) {
-        std::cout << "Evaluating: " << std::filesystem::path(modelPath).filename().string() << std::endl;
+        std::cout << "Evaluating: " << pathToUtf8(utf8ToPath(modelPath).filename()) << std::endl;
 
         try {
             EvaluationMetrics m = evaluateSingleModel(modelType, modelPath, opts);

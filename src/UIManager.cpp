@@ -29,9 +29,9 @@ UIManager::~UIManager() {
 void UIManager::scanAssetDirectory() {
     g_ObjFiles.clear();
 
-    for (const auto &entry: std::filesystem::directory_iterator(assetDir())) {
+    for (const auto &entry: std::filesystem::directory_iterator(utf8ToPath(assetDir()))) {
         if (entry.is_regular_file() && entry.path().extension() == ".obj") {
-            g_ObjFiles.push_back(entry.path().filename().string());
+            g_ObjFiles.push_back(pathToUtf8(entry.path().filename()));
         }
     }
 }

@@ -6,6 +6,8 @@
 #include <GL/glew.h>
 
 #include "BaseShader.h"
+#include "../AssetPath.h"
+#include <fstream>
 
 const BaseShader* BaseShader::ShaderInPipe = NULL;
 
@@ -118,23 +120,21 @@ GLuint BaseShader::createShaderProgram(const char* VScode, const char* FScode)
 
 char* BaseShader::loadFile(const char* File, unsigned int& Filesize)
 {
-    FILE* pFile = fopen(File, "rb");
-    if (!pFile)
+    std::ifstream in(utf8ToPath(File), std::ios::binary | std::ios::ate);  // opened at the end: tellg() is the size
+    if (!in)
     {
         printf("Unable to open file %s", File);
         return NULL;
     }
 
-    fseek(pFile, 0, SEEK_END);
-    Filesize = (unsigned int)ftell(pFile);
-    fseek(pFile, 0, SEEK_SET);
+    Filesize = (unsigned int)in.tellg();
+    in.seekg(0);
 
     if (Filesize <= 0)
         return NULL;
 
     char* pBuf = new char[Filesize + 1];
-    fread(pBuf, Filesize, 1, pFile);
-    fclose(pFile);
+    in.read(pBuf, Filesize);
     pBuf[Filesize] = 0;
     return pBuf;
 

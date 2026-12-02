@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 // Directory that holds the bundled assets (meshes, icons, shaders), with a trailing '/'.
@@ -8,7 +9,13 @@
 //   2. the source tree's assets/ folder (baked in by CMake as ARAP_ASSET_DIR_DEFAULT)
 //   3. assets/ next to the executable, or one or two levels above it
 //   4. ../assets/ or assets/ relative to the working directory
+// The path is UTF-8 on every platform: that is what assimp, stb_image and ImGui expect.
 const std::string& assetDir();
 
 // assetDir() + relativePath
 std::string assetPath(const std::string& relativePath);
+
+// Conversions between UTF-8 strings and filesystem paths. (path(std::string) and path::string()
+// would use the ANSI code page on Windows, which breaks for folders with non-ASCII names.)
+std::filesystem::path utf8ToPath(const std::string& utf8);
+std::string pathToUtf8(const std::filesystem::path& path);
