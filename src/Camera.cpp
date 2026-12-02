@@ -6,9 +6,12 @@
 #include "Camera.h"
 #define _USE_MATH_DEFINES
 #include <math.h>
+#include <imgui.h>
 
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
+    if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse)
+        return;  // the cursor is over a UI window
     Camera* cam = static_cast<Camera*>(glfwGetWindowUserPointer(window));
     if (cam)
         cam->scrollCallback(xoffset, yoffset);
