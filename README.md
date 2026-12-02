@@ -5,8 +5,8 @@ This project started as a copy of [Arpad-H/ARAP_Visualizer](https://github.com/A
 All dependencies come from the `vcpkg` git submodule, which CMake uses as its toolchain, so clone with submodules:
 
 ```bash
-git clone --recurse-submodules <repository-url> ARAP_Visualizer
-cd ARAP_Visualizer
+git clone --recurse-submodules https://github.com/Arpad-H/BeTheCactus
+cd BeTheCactus
 # already cloned without submodules? run: git submodule update --init
 ```
 
