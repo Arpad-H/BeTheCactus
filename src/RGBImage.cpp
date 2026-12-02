@@ -14,7 +14,7 @@ RGBImage::RGBImage(unsigned int Width, unsigned int Height) {
 }
 
 RGBImage::~RGBImage() {
-    delete this->m_Image;
+    delete[] this->m_Image;
 }
 
 void RGBImage::setPixelColor(unsigned int x, unsigned int y, const Color& c) {
