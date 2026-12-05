@@ -47,6 +47,20 @@ Rough relative sizes: S < M < L.
 - Check whether OpenMP helps or hurts on a mesh as small as the cactus.
 - Done when: `--eval` output is unchanged, and a benchmark table for the cactus and the bunny tells how many iterations to run per frame.
 
+Result (2026-12-05, branch `mocap/2-solver-api`): done, `--eval` output unchanged. Cactus, 120 frames, Release, 12 threads. Lag = distance to the converged pose of the same frame, in % of the diagonal (mean RMS / largest vertex):
+
+| Variant | 10 iterations per frame | 30 iterations per frame |
+|---|---|---|
+| Eigen | 1.0 ms, lag 0.045 / 0.39 | 2.9 ms, lag 0.006 / 0.06 |
+| AE | 1.4 ms, lag 0.045 / 0.36 | 4.6 ms, lag 0.005 / 0.05 |
+| SR | 4.3 ms, lag 0.20 / 1.3 | 13.2 ms, lag 0.05 / 0.39 |
+| libigl | 3.8 ms, lag 0.045 / 0.39 | 11.5 ms, lag 0.006 / 0.06 |
+
+- Start step 3 with 10 iterations per frame for every variant; Eigen and AE can afford 20–30.
+- Eigen's converged poses equal libigl's, now also with three moving handle regions.
+- OpenMP helps even on the cactus: Eigen at 10 iterations takes 2.3 ms with 1 thread and 1.0–1.2 ms with 4 or 12; the results are identical.
+- Bunny (8710 vertices, 30 frames): 10 iterations take 35 ms (Eigen), 97 ms (libigl), 101 ms (SR) and 445 ms (AE) per frame, with a mean lag of 0.7–0.85 % (AE 0.007 %). Real-time tracking needs small meshes like the cactus.
+
 ### Step 3: BVH playback in the app (M)
 - Loading: BVH reader and forward kinematics from `proto.cpp`, with non-ASCII paths and an error message instead of a crash on bad files. A `Pose`/`PoseSource` interface and a BVH player with play, pause and loop.
 - Binding: a file format; a reference pose (frame 0, plus a "Calibrate" button for live use later); automatic motion scale with a slider; axis conversion as a setting (Sony's pages don't say which axis is up, so check the first mocopi file).
