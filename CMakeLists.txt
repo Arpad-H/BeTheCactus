@@ -35,6 +35,7 @@ set(ARAP_SOURCES
     src/IndexBuffer.cpp
     src/Matrix.cpp
     src/Model.cpp
+    src/ModelFactory.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
     src/StbImage.cpp
@@ -64,6 +65,7 @@ set(ARAP_HEADERS
     src/IndexBuffer.h
     src/Matrix.h
     src/Model.h
+    src/ModelFactory.h
     src/RGBImage.h
     src/Ray.h
     src/SRARAPDeformer.h

@@ -7,10 +7,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
-#include "ARAPModel.h"
-#include "EigenARAPModel.h"
-#include "AEARAPModel.h"
-#include "SRARAPDeformer.h"
+#include "ModelFactory.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/ConstantShader.h"
@@ -126,16 +123,6 @@ double calculateConformalDistortion(const DeformableModel& model, const std::vec
         }
     }
     return angleCount ? totalAngleDiff * (180.0 / 3.14159) / angleCount : 0.0;
-}
-
-std::unique_ptr<DeformableModel> CreateModel(const std::string& type, const char* path) {
-    if (type == "arap")   return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
-    if (type == "eigen")  return std::make_unique<EigenARAPModel>(path, false, Vector(1, 1, 1));
-    if (type == "ae")     return std::make_unique<AEARAPModel>(path, false, Vector(1, 1, 1));
-    if (type == "sr")     return std::make_unique<SRARAPDeformer>(path, false, Vector(1, 1, 1));
-
-    std::cout << "Unknown model type: " << type << ". Defaulting to ARAP." << std::endl;
-    return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
 }
 
 EvaluationMetrics evaluateSingleModel(const std::string& modelType, const std::string& modelPath, const EvalOptions& opts) {
