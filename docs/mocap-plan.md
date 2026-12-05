@@ -101,6 +101,52 @@ Open points for step 4:
 - Known limit: the box also selects vertices hidden behind the mesh.
 - Done when: a binding can be painted from scratch, saved, reloaded and gives the same motion.
 
+Result (2026-12-06, branch `mocap/4-binding-ui`): done, `--eval` output unchanged after every commit.
+
+What was built:
+- **Binding edits.** Assign, lock and free vertices; add and remove groups; change a group's joint and mode. A vertex belongs to one group or to the locked set at most. After this refactor, `--play` gave the same CSV as in step 3 for all variants (apart from the timings).
+- **Painting.** The Motion capture window paints the binding with box selections. It has Group, Lock and Free tools, a joint list for new groups, one colour per group, a remove button per group and Clear. Before Automatic, Clear or Load replace unsaved edits, it asks. While a tool is on, the mesh shows its rest pose, and a frame in the tool's colour with a hint goes round the window.
+- **Aim mode** (for the step 3 open point "loops"). An aim group turns about a pivot so that it points along the limb, from a start joint (default: two joints up, for a hand the upper arm) to its joint, and moves with the start joint. The automatic binding now aims the hands about the ring where each arm leaves the trunk. The window shows an aim group's start joint and pivot, and **Set** picks the pivot with one box. Binding files get optional `from` and `pivot` lines.
+- **Keys.** `r` and Esc no longer act while you type in a text field. Before, a path containing an `r` reset the mesh and ended the motion capture.
+
+Decisions:
+- **Mirror stays the default**, because the player faces the screen. Anatomical remains a setting. Switching gives every group the joint on the other side, and an aim group's start joint too.
+- **Aim is absolute**: the arm points where the player's arm points. A relative version turned the arm by how much the limb's direction had changed since the reference pose. It threw the arms over the cactus's head when the player raised an arm (largest displacement 65.6 %, target jumps 3.7 %). The price of absolute aim: in the reference pose the arms point along the player's arms (sideways in a T-pose) instead of keeping their rest shape.
+- **Hidden vertices stay selectable.** A box over an arm takes its whole cross-section, which is what a group needs.
+
+Checks:
+- **Painted from scratch in the window.** Clear, then three groups (head 20, l_hand 17, r_hand 20 vertices) and the base locked (27). Head set to rotate, the hands to aim, and each pivot set with one box (10 and 11 vertices). Saved, loaded in a new app instance, and saved again.
+  - Loading that file and saving it again (`--binding`, `--save-binding`) gave the same bytes.
+  - `--play` with the two files gave identical numbers for all 3067 frames in every column except the solve time.
+  - In the window, the reloaded binding gave the same shape at a frame without crossing (2844).
+  - Also checked: the unsaved-changes label, and the prompt before Automatic and Load (Cancel keeps the edits).
+- **Fixed during that test.** With "pivot: centre", the aim row was wider than the window and the Set button was cut off. It now wraps to its own line when it does not fit.
+- **Unit test** of the edits and the file format (scratch, not in the repository). It covers sorting, duplicates, out-of-range ids, moving vertices between groups and the locked set, the round trip with `aim`, `from` and `pivot`, and errors with line numbers.
+
+`--play Sample.BVH` with the automatic binding (hands aim). Distances are in % of the diagonal.
+
+| Variant | Solve ms mean / p95 / max | Volume % | Conformal ° mean / max | Largest vertex jump per frame |
+|---|---|---|---|---|
+| Eigen | 1.0 / 1.4 / 6.4 | 94.6–99.2 | 3.8 / 4.7 | 3.48 (frame 2) |
+| AE | 1.1 / 1.5 / 7.5 | 95.0–99.4 | 3.6 / 4.3 | 3.83 (frame 2) |
+| SR | 3.4 / 4.4 / 10.5 | 92.4–101.6 | 4.8 / 8.2 | 3.09 |
+| libigl | 3.7 / 4.6 / 6.4 | same as Eigen | same as Eigen | 3.48 (frame 2) |
+
+- **Arms down: no loops.** Where the player's arms hang lowest (frames 1514 and 2844), the step 3 binding pulled the arm tips into the trunk and the arms looped around it. With aim they hang at the cactus's sides.
+- **Hands crossed: the arms still cross the trunk.** When the hands cross in front of the body or meet at its middle (frames 766, 1258, 1444), both bindings cross the trunk. With move the arms loop up around the head; with aim they pass in front of the trunk, lower down. Aim follows the player's arms, so this is expected.
+- **Smoothness.**
+  - The targets move faster with aim: up to 3.09 % per frame, against 1.71 % with move, because the whole arm swings with the player's arm. From frame 3 on, the largest mesh jump is that fastest swing itself (frame 197).
+  - Frames where the free vertices re-settle while the targets barely move: 26 with aim and 77 with move where the mesh jumps at least 0.3 % more than the targets, and 9 and 6 where it is at least 1 % more.
+  - The worst re-settle with aim is frame 1521: the mesh moves 2.37 % while the targets move 0.26 %. With move it is frame 1453: 2.95 % against 1.53 %.
+- **Frame 2** still has the largest jump: the mesh settling after the T-pose frame.
+- **Volume** no longer reaches 100 %, because the arms never take their rest shape (see "Aim is absolute").
+- **Warm start.** ARAP starts each solve from the previous pose. After a jump (the Frame slider, loading a binding), a pose whose targets cross the trunk can settle into another shape, for example an arm in front of the trunk instead of behind it. Playing the clip from the start gives the same result every time. Live input has no such jumps, except at the start and at Calibrate.
+
+Open points:
+- **Crossed arms.** If they look wrong in the game, an aim group could be kept from pointing into the trunk, for example by a cone around the sideways direction. Alternatively, the hole shapes could avoid crossed arms.
+- **Whole-arm groups.** Painting the whole arm into the aim group would make the arm swing stiffly about the pivot, so that only the junction with the trunk bends. Not tried; the painting tools can do it.
+- **Calibration pose** (from step 3): live use still needs Calibrate in a known pose.
+
 ### Step 5: live mocopi (M–L)
 - Parser: first check whether Sony's open-source Motion Serializer (Apache-2.0, a Visual Studio solution) decodes the live "mocopi (UDP)" packets. If not, a small parser following the community documentation.
 - Receiver: a thread on UDP port 12351 hands the newest pose to the render loop, keeps the last pose when packets are lost, and logs timestamps to measure latency.
@@ -121,7 +167,7 @@ Open points for step 4:
 - Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it.
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
 - Which joints besides head and hands drive the cactus (for example the torso bending the trunk).
-- How the arm tips follow the hands (see the step 3 open points).
+- How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
 
 ## Working rules
 One branch per step, cut from `main`; one commit per item; a Release rebuild after each item with unchanged `--eval` output; README updated; review after every step before the next one starts. Nothing is pushed without being asked.
