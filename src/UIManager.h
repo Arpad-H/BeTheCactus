@@ -31,6 +31,8 @@ public:
 
     void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
 
+    void drawBindingToolGuide();
+
     void setAppListener(Application *app) { application = app; }
 
     void drawSelectionBox(ImVec2 pos1, ImVec2 pos2);
@@ -48,6 +50,9 @@ protected:
     char m_BindingPath[1024] = "";
     std::string m_MocapMessage;            // result of the last load or save
     bool m_MocapMessageIsError = false;
+    std::string m_NewGroupJoint;           // the joint for the next "Add group"
+    enum class BindingAction { Automatic, Clear, Load };
+    BindingAction m_PendingBindingAction = BindingAction::Automatic;  // waiting for "Replace it"
     float time = 0;
     int ticks = 0;
     float avgFPS = 0;

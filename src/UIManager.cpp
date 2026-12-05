@@ -309,23 +309,130 @@ void UIManager::showMocapWindow() {
 
     // ---- binding
     ImGui::SeparatorText("Binding");
+    const std::vector<std::string> joints = mocap.jointNames();
+    const int groupCount = static_cast<int>(binding.groups.size());
+    const int paintGroup = std::clamp(application->paintGroup(), 0, std::max(groupCount - 1, 0));
+    application->setPaintGroup(paintGroup);
+    const BindingTool tool = application->bindingTool();
+
+    // Paint tools: while one is on, every box selection edits the binding. Clicking it again turns it off.
+    auto toolButton = [&](const char *label, BindingTool which, bool enabled, const char *tooltip) {
+        const bool on = tool == which;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        ImGui::BeginDisabled(!enabled);
+        if (ImGui::Button(label)) application->setBindingTool(on ? BindingTool::None : which);
+        ImGui::EndDisabled();
+        if (on) ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", tooltip);
+    };
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Paint:");
+    ImGui::SameLine();
+    toolButton("Group", BindingTool::Assign, groupCount > 0,
+               "Drag boxes over the mesh: the vertices join the chosen group (the dot in its row).\n"
+               "Right-click in the scene to stop.");
+    ImGui::SameLine();
+    toolButton("Lock", BindingTool::Lock, true, "Drag boxes over the mesh: the vertices stay in place.");
+    ImGui::SameLine();
+    toolButton("Free", BindingTool::Release, true, "Drag boxes over the mesh: the vertices leave their group or the locked set.");
+    if (tool != BindingTool::None) {
+        ImGui::SameLine();
+        if (ImGui::Button("Done")) application->setBindingTool(BindingTool::None);
+    }
+
+    ImGui::ColorButton("##locked", ImVec4(1.0f, 0.0f, 0.0f, 1.0f), ImGuiColorEditFlags_NoTooltip, ImVec2(14, 14));
+    ImGui::SameLine();
     ImGui::Text("Locked: %zu vertices", binding.locked.size());
-    for (int g = 0; g < static_cast<int>(binding.groups.size()); ++g) {
+
+    // one row per group: colour, paint target, joint, mode, size, remove
+    static const char *modeNames[] = {"move", "rotate"};  // GroupMode order
+    int removeGroup = -1;
+    for (int g = 0; g < groupCount; ++g) {
         const BindingGroup &group = binding.groups[g];
         const Color c = Application::groupColor(g);
         ImGui::PushID(g);
         ImGui::ColorButton("##colour", ImVec4(c.R, c.G, c.B, 1.0f), ImGuiColorEditFlags_NoTooltip, ImVec2(14, 14));
         ImGui::SameLine();
-        ImGui::Text("%s: %zu vertices", group.joint.c_str(), group.vertices.size());
-        ImGui::SameLine(250);
-        bool rotate = group.mode == GroupMode::Rotate;
-        if (ImGui::Checkbox("rotate", &rotate)) mocap.setGroupMode(g, rotate ? GroupMode::Rotate : GroupMode::Move);
+        if (ImGui::RadioButton("##target", paintGroup == g)) {
+            application->setPaintGroup(g);
+            application->setBindingTool(BindingTool::Assign);
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Paint this group");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(105);
+        if (ImGui::BeginCombo("##joint", group.joint.c_str())) {
+            for (const std::string &joint: joints)
+                if (ImGui::Selectable(joint.c_str(), joint == group.joint)) mocap.setGroupJoint(g, joint);
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("The joint this group follows");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(70);
+        int mode = static_cast<int>(group.mode);
+        if (ImGui::Combo("##mode", &mode, modeNames, IM_ARRAYSIZE(modeNames))) mocap.setGroupMode(g, static_cast<GroupMode>(mode));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("move: the group moves with the joint.\n"
+                              "rotate: it also turns with the joint, about its own centre.");
+        ImGui::SameLine();
+        ImGui::Text("%zu", group.vertices.size());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x")) removeGroup = g;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Remove this group; its vertices become free");
         ImGui::PopID();
     }
-    if (ImGui::Button("Automatic")) {
-        mocap.useAutoBinding();
-        report("Automatic binding", false);
+    if (removeGroup >= 0) {
+        mocap.removeGroup(removeGroup);
+        if (paintGroup > removeGroup) application->setPaintGroup(paintGroup - 1);
+        if (mocap.binding().groups.empty() && tool == BindingTool::Assign) application->setBindingTool(BindingTool::None);
     }
+
+    // a new group: pick its joint, then paint it
+    if (std::find(joints.begin(), joints.end(), m_NewGroupJoint) == joints.end()) {
+        const auto head = std::find(joints.begin(), joints.end(), "head");
+        m_NewGroupJoint = head != joints.end() ? *head : (joints.empty() ? std::string() : joints.front());
+    }
+    ImGui::SetNextItemWidth(130);
+    if (ImGui::BeginCombo("##newjoint", m_NewGroupJoint.c_str())) {
+        for (const std::string &joint: joints)
+            if (ImGui::Selectable(joint.c_str(), joint == m_NewGroupJoint)) m_NewGroupJoint = joint;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(m_NewGroupJoint.empty());
+    if (ImGui::Button("Add group")) {
+        application->setPaintGroup(mocap.addGroup(m_NewGroupJoint, GroupMode::Move));
+        application->setBindingTool(BindingTool::Assign);
+    }
+    ImGui::EndDisabled();
+
+    // the whole binding; replacing one with unsaved changes asks first
+    auto runBindingAction = [&](BindingAction action) {
+        std::string error;
+        switch (action) {
+            case BindingAction::Automatic:
+                mocap.useAutoBinding();
+                report("Automatic binding", false);
+                break;
+            case BindingAction::Clear:
+                mocap.clearBinding();
+                report("Cleared: add groups and paint them, then lock the base", false);
+                break;
+            case BindingAction::Load:
+                if (mocap.loadBinding(m_BindingPath, error)) report("Loaded the binding", false);
+                else report("Cannot load the binding: " + error, true);
+                break;
+        }
+    };
+    auto replaceBinding = [&](BindingAction action) {
+        if (!mocap.bindingEdited()) return runBindingAction(action);
+        m_PendingBindingAction = action;
+        ImGui::OpenPopup("Replace the binding?");
+    };
+    if (ImGui::Button("Automatic")) replaceBinding(BindingAction::Automatic);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The binding made from the mesh's shape");
+    ImGui::SameLine();
+    if (ImGui::Button("Clear")) replaceBinding(BindingAction::Clear);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("No groups and nothing locked: paint a binding from scratch");
     if (m_BindingPath[0] == '\0') std::snprintf(m_BindingPath, sizeof m_BindingPath, "%s", mocap.defaultBindingPath().c_str());
     ImGui::SetNextItemWidth(-1);
     ImGui::InputText("##binding", m_BindingPath, sizeof m_BindingPath);
@@ -335,10 +442,20 @@ void UIManager::showMocapWindow() {
         else report("Cannot save the binding: " + error, true);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Load##binding")) {
-        std::string error;
-        if (mocap.loadBinding(m_BindingPath, error)) report("Loaded the binding", false);
-        else report("Cannot load the binding: " + error, true);
+    if (ImGui::Button("Load##binding")) replaceBinding(BindingAction::Load);
+    if (mocap.bindingEdited()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(changed, not saved)");
+    }
+    if (ImGui::BeginPopupModal("Replace the binding?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("The binding has changes that are not saved.");
+        if (ImGui::Button("Replace it")) {
+            runBindingAction(m_PendingBindingAction);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
     ImGui::Checkbox("Show skeleton", &application->showSkeleton);
     ImGui::SameLine();
@@ -379,6 +496,41 @@ void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode)
     );
 }
 
+
+// While a binding tool is on: a frame in the tool's colour and what a box does.
+void UIManager::drawBindingToolGuide() {
+    const BindingTool tool = application->bindingTool();
+    if (tool == BindingTool::None) return;
+    const MocapBinding &binding = application->mocap().binding();
+    Color color(1.0f, 0.0f, 0.0f);
+    std::string text;
+    switch (tool) {
+        case BindingTool::Assign: {
+            const int g = application->paintGroup();
+            color = Application::groupColor(g);
+            text = "Painting the group of " +
+                   (g >= 0 && g < static_cast<int>(binding.groups.size()) ? binding.groups[g].joint : std::string("?"));
+            break;
+        }
+        case BindingTool::Lock: text = "Locking vertices"; break;
+        case BindingTool::Release:
+            color = Color(1.0f, 1.0f, 0.0f);
+            text = "Freeing vertices";
+            break;
+        case BindingTool::None: return;
+    }
+    text += ": drag boxes over the mesh. Right-click to stop.";
+
+    ImDrawList *drawList = ImGui::GetForegroundDrawList();
+    const ImGuiIO &io = ImGui::GetIO();
+    const float thickness = (io.DisplaySize.x + io.DisplaySize.y) / 2.0f * 0.015f;
+    drawList->AddRect(ImVec2(0, 0), ImVec2(io.DisplaySize.x, io.DisplaySize.y),
+                      IM_COL32(color.R * 255, color.G * 255, color.B * 255, 100), 0.0f, 0, thickness);
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+    const float x = (io.DisplaySize.x - size.x) * 0.5f, y = thickness + 8.0f;
+    drawList->AddRectFilled(ImVec2(x - 8.0f, y - 4.0f), ImVec2(x + size.x + 8.0f, y + size.y + 4.0f), IM_COL32(0, 0, 0, 170), 4.0f);
+    drawList->AddText(ImVec2(x, y), IM_COL32(255, 255, 255, 255), text.c_str());
+}
 
 void UIManager::drawSelectionBox(ImVec2 pos1, ImVec2 pos2) {
     ImDrawList *draw_list = ImGui::GetForegroundDrawList();

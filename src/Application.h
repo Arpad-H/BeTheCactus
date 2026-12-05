@@ -74,6 +74,13 @@ public:
     bool showGroups = true;    // draw the binding's groups in their colours
     static Color groupColor(int group);
 
+    // Painting the binding: while a tool is on, every box selection edits the binding instead of the
+    // gizmo's sets, and motion capture is off. A right click in the scene turns the tool off.
+    void setBindingTool(BindingTool tool);
+    BindingTool bindingTool() const { return m_BindingTool; }
+    int paintGroup() const { return m_PaintGroup; }  // the group the Assign tool adds to
+    void setPaintGroup(int group) { m_PaintGroup = group; }
+
 protected:
     TransformGizmo gizmo;
     Camera Cam;
@@ -111,6 +118,8 @@ private:
     void drawMocap();
 
     MocapDriver m_Mocap;
+    BindingTool m_BindingTool = BindingTool::None;
+    int m_PaintGroup = 0;
 
     ARAP_Model arapModel = STANDARD;
     std::string objectPath = assetPath("cactus.obj");

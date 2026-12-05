@@ -15,4 +15,11 @@ enum VertexSelectionMode {
     LOCKED,
     DESELECT,
 };
+// Painting the motion-capture binding: what a box selection does to the vertices in the box.
+enum class BindingTool {
+    None,
+    Assign,   // add them to the chosen group
+    Lock,     // lock them
+    Release,  // take them out of the groups and the locked set
+};
 #endif //ARAP_VISUALIZER_SHAREDENUMS_H

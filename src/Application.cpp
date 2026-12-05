@@ -119,8 +119,10 @@ void Application::update(float deltaTime) {
     // LEFT PRESS (while motion capture drives the mesh, the left button does nothing in the scene)
     if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE && !mouseOverUI && !m_Mocap.active()) {
 
-        // The gizmo is only shown (and can only be grabbed) while there are movable vertices.
-        const bool gizmoActive = !Models.empty() && !Models.front()->getMovableIndices().empty();
+        // The gizmo is only shown (and can only be grabbed) while there are movable vertices and no
+        // binding tool is on.
+        const bool gizmoActive = !Models.empty() && !Models.front()->getMovableIndices().empty() &&
+                                 m_BindingTool == BindingTool::None;
         if (gizmoActive && gizmo.isHoveringAxis(Cam, mx, my)) {
             leftDragOwner = DragOwner::Gizmo;
             gizmo.beginDrag(Cam, mx, my);
@@ -208,9 +210,10 @@ void Application::update(float deltaTime) {
     }
     // RIGHT RELEASE
     if (lastRightState == GLFW_PRESS && currentRightState == GLFW_RELEASE) {
-        // A right click in the scene (no drag) cancels the selection mode
+        // A right click in the scene (no drag) cancels the selection mode and the binding tool
         if (isRightSelecting && !isRightDragging) {
             setVertexSelectionMode(NOSELECTION);
+            m_BindingTool = BindingTool::None;
         }
 
         isRightSelecting = false;
@@ -275,8 +278,9 @@ void Application::draw() {
         }
     }
 
-    // Pass 2: Draw Selected/Handles
-    for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it) {
+    // Pass 2: Draw Selected/Handles (hidden while painting the binding, which draws its own sets)
+    const bool painting = m_BindingTool != BindingTool::None;
+    for (ModelList::iterator it = Models.begin(); it != Models.end() && !painting; ++it) {
         DeformableModel *model = *it;
         const std::vector<int> &movable = model->getMovableIndices();
         if (!movable.empty()) {
@@ -364,17 +368,18 @@ void Application::draw() {
         // }
         */
 
-    if (m_Mocap.active()) drawMocap();
+    if (m_Mocap.active() || painting) drawMocap();
 
     // draw ui stuff
     uiManager->showHUD(deltaTime);
     uiManager->drawVertexMarkingOverlayGuide(vertexSelectionMode);
+    uiManager->drawBindingToolGuide();
     if (isLeftSelecting && isLeftDragging && leftDragOwner == DragOwner::SelectionBox) {
         uiManager->drawSelectionBox(LeftDragBoxStart, LeftDragBoxEnd);
     }
 
     const std::vector<int> &movable = (*Models.begin())->getMovableIndices();
-    if (!movable.empty())    gizmo.draw(Cam);
+    if (!movable.empty() && !painting) gizmo.draw(Cam);
 
     GLenum Error = glGetError();
     assert(Error == 0);
@@ -417,6 +422,7 @@ void Application::setShadingModel(ShadingModel model) {
 
 void Application::setVertexSelectionMode(VertexSelectionMode mode) {
     vertexSelectionMode = mode;
+    if (mode != NOSELECTION) m_BindingTool = BindingTool::None;  // the latest choice decides what a box does
 }
 
 void Application::toggleWireframe() {
@@ -431,6 +437,7 @@ void Application::resetARAPModel() {
     // Only one model is ever loaded; this used to require two and therefore never reset anything.
     if (Models.empty()) return;
     setMocapActive(false);  // 'r' also ends motion capture: it clears the constraints the binding set
+    m_BindingTool = BindingTool::None;
     Models.front()->resetVertices();
 }
 
@@ -444,6 +451,13 @@ void Application::setMocapActive(bool on) {
     }
     m_Mocap.setActive(on);
     vertexSelectionMode = NOSELECTION;
+    if (on) m_BindingTool = BindingTool::None;
+}
+
+void Application::setBindingTool(BindingTool tool) {
+    if (tool != BindingTool::None && m_Mocap.active()) setMocapActive(false);  // paint on the rest pose
+    if (tool != BindingTool::None) vertexSelectionMode = NOSELECTION;
+    m_BindingTool = tool;
 }
 
 bool Application::startMocap(const std::string& clipPath, std::string& error) {
@@ -470,7 +484,9 @@ Color Application::groupColor(int group) {
     return palette[((group % n) + n) % n];
 }
 
-// The binding's groups in their colours and the clip's skeleton beside the mesh.
+// The binding's groups in their colours and the clip's skeleton beside the mesh. While painting, also
+// the binding's locked set (while driving, the model's own locked set is the binding's and is drawn
+// with the other constraints).
 void Application::drawMocap() {
     DeformableModel* m = model();
     if (!m) return;
@@ -478,23 +494,30 @@ void Application::drawMocap() {
     identity.identity();
     pPointShader->modelTransform(identity);
     glDisable(GL_DEPTH_TEST);
-
-    if (showGroups) {
-        const auto& groups = m_Mocap.groupRawIndices();
-        pPointShader->pointSize(7.0f);
-        for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
-            if (groups[g].empty()) continue;
-            pPointShader->color(groupColor(g));
-            pPointShader->activate(Cam);
-            glBegin(GL_POINTS);
-            for (int idx : groups[g]) {
-                const Vector v = m->getVertex(idx);
-                glVertex3f(v.X, v.Y, v.Z);
-            }
-            glEnd();
+    const bool painting = m_BindingTool != BindingTool::None;
+    auto drawPoints = [&](const std::vector<int>& rawIds, const Color& color, float size) {
+        if (rawIds.empty()) return;
+        pPointShader->pointSize(size);
+        pPointShader->color(color);
+        pPointShader->activate(Cam);
+        glBegin(GL_POINTS);
+        for (int idx : rawIds) {
+            const Vector v = m->getVertex(idx);
+            glVertex3f(v.X, v.Y, v.Z);
         }
-        pPointShader->pointSize(5.0f);
+        glEnd();
+    };
+
+    if (painting) drawPoints(m_Mocap.lockedRawIndices(), Color(1.0f, 0.0f, 0.0f), 10.0f);
+    if (showGroups || painting) {
+        const auto& groups = m_Mocap.groupRawIndices();
+        for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
+            // the group the Assign tool paints into is drawn larger
+            const bool target = painting && m_BindingTool == BindingTool::Assign && g == m_PaintGroup;
+            drawPoints(groups[g], groupColor(g), target ? 10.0f : 7.0f);
+        }
     }
+    pPointShader->pointSize(5.0f);
 
     if (showSkeleton) {
         std::vector<Vector> bones;
@@ -566,6 +589,18 @@ void Application::performBoxSelection() {
         //collect selected indices
         for (int i = 0; i < N; ++i) {
             if (inside(i)) selectedIndices.push_back(i);
+        }
+
+        // A binding tool edits the binding and stays on for the next box; the gizmo's sets are untouched.
+        if (m_BindingTool != BindingTool::None) {
+            if (model != this->model()) continue;  // the binding belongs to the first model
+            switch (m_BindingTool) {
+                case BindingTool::Assign: m_Mocap.assignVertices(m_PaintGroup, selectedIndices); break;
+                case BindingTool::Lock: m_Mocap.lockVertices(selectedIndices); break;
+                case BindingTool::Release: m_Mocap.releaseVertices(selectedIndices); break;
+                case BindingTool::None: break;
+            }
+            continue;
         }
 
         // Apply the selection change once for the whole box (the solver re-factorizes lazily)
