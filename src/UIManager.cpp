@@ -381,15 +381,24 @@ void UIManager::showMocapWindow() {
         if (ImGui::SmallButton("x")) removeGroup = g;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Remove this group; its vertices become free");
 
-        if (group.mode == GroupMode::Aim) {  // start joint and pivot
-            ImGui::Indent(40);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("from");
-            ImGui::SameLine();
+        if (group.mode == GroupMode::Aim) {  // start joint and pivot, on one line if they fit
+            ImGui::Indent(20);
             const std::string resolved = mocap.fromJointName(g);
             const std::string preview =
                 group.from.empty() ? (resolved.empty() ? std::string("auto") : "auto (" + resolved + ")") : group.from;
-            ImGui::SetNextItemWidth(125);
+            const std::string pivotText =
+                group.pivot.empty() ? std::string("pivot: centre") : "pivot: " + std::to_string(group.pivot.size());
+            const ImGuiStyle &style = ImGui::GetStyle();
+            // wide enough for "auto (<any mocopi joint>)"
+            const float fromWidth =
+                ImGui::CalcTextSize("auto (r_shoulder)").x + 2 * style.FramePadding.x + ImGui::GetFrameHeight();
+            const float rowWidth = ImGui::CalcTextSize("from").x + fromWidth + ImGui::CalcTextSize(pivotText.c_str()).x +
+                                   ImGui::CalcTextSize("Set").x + 2 * style.FramePadding.x + 3 * style.ItemSpacing.x;
+            const bool oneLine = rowWidth <= ImGui::GetContentRegionAvail().x;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("from");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(fromWidth);
             if (ImGui::BeginCombo("##from", preview.c_str())) {
                 if (ImGui::Selectable("auto", group.from.empty())) mocap.setGroupFrom(g, "");
                 for (const std::string &joint: joints)
@@ -399,9 +408,9 @@ void UIManager::showMocapWindow() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("The start joint: the group follows the direction from it to %s.\n"
                                   "auto: two joints up (for a hand, the upper arm).", group.joint.c_str());
-            ImGui::SameLine();
-            if (group.pivot.empty()) ImGui::TextUnformatted("pivot: centre");
-            else ImGui::Text("pivot: %zu", group.pivot.size());
+            if (oneLine) ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(pivotText.c_str());
             ImGui::SameLine();
             if (ImGui::SmallButton("Set")) {
                 application->setPaintGroup(g);
@@ -410,7 +419,7 @@ void UIManager::showMocapWindow() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Drag one box over the vertices the group turns about, where the limb meets the\n"
                                   "body. Without a pivot the group turns about its own centre.");
-            ImGui::Unindent(40);
+            ImGui::Unindent(20);
         }
         ImGui::PopID();
     }
