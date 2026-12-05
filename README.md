@@ -59,6 +59,8 @@ To deform the mesh:
 
 **Deselect** removes vertices from both sets. Hold the right mouse button to orbit the camera and use the scroll wheel to zoom. Press `r` to move the mesh back to its rest pose and clear both sets.
 
+The "Motion capture" window lets a recorded motion drive the mesh instead of the gizmo (see [Motion capture](#motion-capture)).
+
 To stay interactive, the libigl variant runs 5 iterations per frame while you drag and keeps refining for a moment after you release the gizmo (until the mesh stops moving). The other variants run a fixed number of iterations per frame (Eigen and AE 1, SR 10) and do not refine afterwards.
 
 The ARAP variant can also be chosen on the command line: `ARAP-Visualizer eigen` (our implementation), `sr` (smooth rotations), `ae` (additional edges) or `arap` (the libigl reference, which is the default).
@@ -90,6 +92,86 @@ For each variant and for 1, 2, 3, 5, 10, 20 and 30 iterations per frame, it prin
 For each variant it also prints how many iterations a full convergence takes per frame, and how far its converged poses are from libigl's. SR and AE minimize different energies, so for them this difference is expected.
 
 By default the benchmark runs all four variants on `cactus.obj` for 120 frames, which takes about 30 seconds. Options: mesh file names (in `assets/`) or paths, a variant name to run only that variant (libigl still runs as the reference), and `--frames N`. Large meshes take much longer: `ARAP-Visualizer --bench bunny.obj --frames 30` takes about 25 minutes, mostly for the converged reference poses. To compare thread counts, set the `OMP_NUM_THREADS` environment variable.
+
+## Motion capture
+
+A motion clip can drive the mesh without a rig. A *binding* gives each driving joint one group of vertices and locks the bottom of the mesh; ARAP deforms everything in between. Clips are BVH files. So far they have been tested with clips recorded by Sony mocopi.
+
+### In the window
+
+`ARAP-Visualizer eigen --bvh path/to/clip.bvh` opens the window with the clip playing. Otherwise, load a clip in the "Motion capture" window: pick one from the `assets/mocap/` list (any BVH files you put in that folder), or type a path and press **Load**.
+
+- **Drive the mesh** switches between the clip and the gizmo. While the clip drives the mesh, the gizmo, the box selection and the "Mark Vertex Actions" buttons are off. `r` ends it.
+- **Play**/**Pause**, **Loop** and the **Frame** slider control the clip. **Calibrate** makes the pose shown now the reference pose: in that pose the mesh has its rest shape. A newly loaded clip uses its first frame.
+- **Iterations / frame** (default 10): each new frame of the clip gets one solve with this many iterations. While the clip is paused, the solver keeps refining until the mesh stops moving.
+- **Mirror** and **Anatomical** set the mapping. With Mirror, the player's left hand moves the arm on the left of the screen, as in a mirror. With Anatomical it moves the mesh's own left arm, which is on the right of the screen.
+- **Ignore body turns** measures the motion in the body's own frame, so the mesh does not swing round when the player turns. **Scale** multiplies the automatic motion scale.
+- **Binding** lists the locked vertices and the groups in their colours. With **rotate**, a group turns with its joint as well as moving with it. **Automatic** rebuilds the default binding. **Save** and **Load** write and read a binding file (by default `<mesh>.binding.txt` next to the mesh).
+- **Show skeleton** draws the clip's skeleton beside the mesh, scaled and mapped the way the binding uses it.
+
+### How the groups follow the joints
+
+Each frame, the joints' positions and rotations are taken relative to the root and compared with the reference pose. A group moves by its joint's displacement times the motion scale. With **rotate** it also turns about its own centre by the joint's change of rotation.
+
+The motion scale fits the skeleton's height and width in the reference pose to the mesh's. The clip's up axis comes from the root-to-head direction and its facing direction from the left and right arm joints, both in the reference pose. The motion is then converted to the mesh's axes (Y up, facing +Z).
+
+Without a binding file, a binding is made from the mesh's shape:
+
+- the bottom 10% (by height) is locked;
+- the vertices within 10% of the height of the highest point follow `head` and rotate with it;
+- those around the highest points of the left and right 15% (by width) follow the hands.
+
+This suits the cactus; other meshes need their own binding file.
+
+### Headless playback
+
+`ARAP-Visualizer --play clip.bvh` plays the whole clip without a window, one solve per frame, with every variant (or only the one named) on `cactus.obj` (or the mesh named). It prints the setup and one line per variant:
+
+- the solve time per frame: mean, 95th percentile and maximum. The first frame includes the factorization and is printed separately.
+- the range of the volume, and the isometric and conformal errors (mean and maximum), relative to the rest pose.
+- the largest distance any vertex moves from one frame to the next, the same for the driven targets, and the largest distance from the rest pose. All distances are in % of the bounding-box diagonal.
+
+A mesh that jumps much more than its targets would show that the solver pops.
+
+Options:
+
+- `--csv file.csv` writes one row per frame and variant: `variant,frame,time_s,solve_ms,refactored,volume_pct,isometric,conformal_deg,max_jump_pct,max_jump_vertex,target_jump_pct,max_disp_pct`.
+- `--frames N` plays only the first N frames. `--iters N` sets the iterations per frame (default 10).
+- `--binding file` uses a binding file. `--save-binding file` writes the binding in use, for example the automatic one as a starting point for your own.
+- `--mapping mirror|anatomical`, `--scale X` (a multiplier) and `--follow-turns` set the mapping options.
+
+`--bvh` takes `--binding`, `--mapping`, `--scale`, `--follow-turns` and `--iters` as well.
+
+### Binding files
+
+A binding file is plain text; `#` starts a comment. The vertex ids are solver ids (vertices at the same position count once), so one file works for every ARAP variant of a mesh. It is only accepted for a mesh with the same number of solver vertices.
+
+```
+version 1
+mesh cactus.obj
+vertices 394
+mapping mirror                  # or anatomical
+ignore_turns yes
+up auto                         # the clip's up axis: auto, +X, -X, +Y, -Y, +Z or -Z
+facing auto                     # the direction the character faces in the reference pose
+scale 1                         # multiplies the automatic motion scale
+root root                       # the joint the motion is measured from
+locked 0 1 2 3 4 5 ...          # vertices that stay in place
+group head rotate 18 21 24 ...  # a joint, rotate or move, and its vertices
+group l_hand move 357 359 ...
+group r_hand move 284 285 ...
+```
+
+Joint names are matched exactly first, then ignoring case and a `namespace:` prefix. For the root, the hands, the arms and the shoulders, common names from other skeletons (`Hips`, `LeftHand`, `RightArm`, ...) and mocopi's names also match each other.
+
+### mocopi clips
+
+Sony's BVH Sender download includes a `Sample.BVH` recorded with mocopi. Its license is not stated, so it is not in this repository. That clip shows these conventions:
+
+- 27 joints: `root`, `torso_1` to `torso_7`, `neck_1`, `neck_2`, `head`, then for `l_` and `r_`: `shoulder`, `up_arm`, `low_arm`, `hand`, `up_leg`, `low_leg`, `foot`, `toes`.
+- Y up, centimetres, 50 frames per second. The character faces +Z with its left side at +X.
+- Every joint has six channels. The position channels repeat the joint offsets: they replace the offsets instead of adding to them.
+- The first frame is a T-pose, and it is the default reference pose. The second frame already jumps into the recorded motion, so `--play` counts jumps from frame 2 on.
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil
