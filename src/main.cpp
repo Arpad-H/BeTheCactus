@@ -7,6 +7,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
+#include "Bench.h"
 #include "ModelFactory.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
@@ -296,12 +297,21 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
 
 int main(int argc, char** argv) {
     std::string selectedType = "arap";
+    bool typeGiven = false;
     bool isEvalMode = false;
+    bool isBenchMode = false;
     EvalOptions evalOptions;
+    BenchOptions benchOptions;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--eval") {
             isEvalMode = true;
+        } else if (arg == "--bench") {
+            isBenchMode = true;
+        } else if (arg == "--frames" && i + 1 < argc) {
+            benchOptions.frames = std::max(2, std::atoi(argv[++i]));
+        } else if (arg.size() > 4 && arg.compare(arg.size() - 4, 4, ".obj") == 0) {
+            benchOptions.meshes.push_back(arg);
         } else if (arg == "--no-gt") {
             evalOptions.compareGT = false;
         } else if (arg == "--iters" && i + 1 < argc) {
@@ -310,10 +320,14 @@ int main(int argc, char** argv) {
             evalOptions.repeats = std::max(1, std::atoi(argv[++i]));
         } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
             selectedType = arg;
+            typeGiven = true;
         } else {
             std::cerr << "Ignoring unknown argument: " << arg << std::endl;
         }
     }
+    if (typeGiven) benchOptions.variants = { selectedType };  // --bench runs all four unless one is named
+    if (!isBenchMode && !benchOptions.meshes.empty())
+        std::cerr << "Ignoring the mesh arguments: they are only used with --bench" << std::endl;
 
     // create window
     if (!glfwInit()) {
@@ -322,8 +336,9 @@ int main(int argc, char** argv) {
     }
 
     glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
-    // The evaluation only needs an OpenGL context (the models own GPU buffers), not a visible window.
-    if (isEvalMode) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    // The evaluation and the benchmark only need an OpenGL context (the models own GPU buffers),
+    // not a visible window.
+    if (isEvalMode || isBenchMode) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
     if (window == NULL) {
@@ -337,8 +352,9 @@ int main(int argc, char** argv) {
     glewExperimental = GL_TRUE;
     glewInit();
 
-    if (isEvalMode) {
-        runEvaluation(selectedType, evalOptions);
+    if (isEvalMode || isBenchMode) {
+        if (isEvalMode) runEvaluation(selectedType, evalOptions);
+        if (isBenchMode) runBenchmark(benchOptions);
         glfwTerminate();
         return 0;
     }

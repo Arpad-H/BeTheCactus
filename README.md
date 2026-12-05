@@ -45,6 +45,8 @@ All variants derive from `DeformableModel`. It merges render vertices that share
 - `AEARAPModel` is ARAP with additional edges between nearby vertices.
 - `ARAPModel` is the reference ARAP implementation using `libigl`.
 
+To drive the mesh from outside every frame (motion capture), `DeformableModel::solveWithTargets()` moves a fixed set of vertices, each to its own target. The factorization is reused as long as the set stays the same.
+
 ## How to use the project
 
 Pick the mesh and the ARAP variant in the "Model Selection" window and the rendering style in the "Shading Model" window.
@@ -75,6 +77,19 @@ Both modes also report:
 Options: `--iters N` sets the iteration count for every variant (default 10), `--repeats N` the number of timed runs per mesh (default 3).
 
 Earlier versions of the evaluation dropped the fixed vertices, read vertex positions in the wrong index space on meshes with split vertices, and used a different iteration count per variant, so their numbers are not comparable with the current ones.
+
+## Benchmark mode
+
+`ARAP-Visualizer --bench` measures the motion-capture case: a fixed set of vertices gets new targets every frame, and the solver runs a fixed number of iterations per frame, starting from the previous frame's pose. No window is shown. The bottom 12% of the mesh (by height) is locked. The top 12% and the left and right 12% (by width) are three handle regions; each one is rotated (up to about 34°) and moved (up to 8% of the bounding-box diagonal) on its own, like vertex groups that follow three joints.
+
+For each variant and for 1, 2, 3, 5, 10, 20 and 30 iterations per frame, it prints:
+
+- the solver time per frame (mean and 95th percentile), and the time of the whole call including the normals and the GPU upload. The factorization happens once, before the first frame, and is printed separately.
+- the lag: how far the mesh is from the fully converged pose of the same frame (the RMS over the vertices, averaged over the frames, and the largest distance of any vertex), in % of the bounding-box diagonal. Every run starts from the converged pose of the first frame.
+
+For each variant it also prints how many iterations a full convergence takes per frame, and how far its converged poses are from libigl's. SR and AE minimize different energies, so for them this difference is expected.
+
+By default the benchmark runs all four variants on `cactus.obj` for 120 frames, which takes about 30 seconds. Options: mesh file names (in `assets/`) or paths, a variant name to run only that variant (libigl still runs as the reference), and `--frames N`. Large meshes take much longer: `ARAP-Visualizer --bench bunny.obj --frames 30` takes about 25 minutes, mostly for the converged reference poses. To compare thread counts, set the `OMP_NUM_THREADS` environment variable.
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil

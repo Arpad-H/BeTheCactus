@@ -27,6 +27,7 @@ set(ARAP_SOURCES
     src/ARAPModel.cpp
     src/Application.cpp
     src/AssetPath.cpp
+    src/Bench.cpp
     src/BaseModel.cpp
     src/Camera.cpp
     src/Color.cpp
@@ -57,6 +58,7 @@ set(ARAP_HEADERS
     src/ARAPModel.h
     src/Application.h
     src/AssetPath.h
+    src/Bench.h
     src/BaseModel.h
     src/Camera.h
     src/Color.h
