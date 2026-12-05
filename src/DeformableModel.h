@@ -11,8 +11,9 @@
 //
 // Render vertices that share a position (assimp splits them at normal/UV seams) are merged into
 // one solver vertex. The solvers work on these merged vertices; the GUI and the evaluation pass
-// raw render-vertex indices, which are mapped here. The base class also owns the constraint sets,
-// so every variant interprets "Fixed" and "Movable" the same way, and uploads results to the GPU.
+// raw render-vertex indices, which are mapped here, while solveWithTargets() takes merged ids.
+// The base class also owns the constraint sets, so every variant interprets "Fixed" and "Movable"
+// the same way, and uploads results to the GPU.
 class DeformableModel : public Model {
 public:
     struct Triangle { int x, y, z; };
@@ -59,6 +60,14 @@ public:
 
     // Moves one vertex to 'target' while the locked vertices stay put. No-op if that vertex is locked.
     void deformWithARAP(int handleRawIndex, const Vector& target);
+
+    // Continuous driving (motion capture): moves every vertex in 'mergedHandles' (solver ids, the
+    // index space of restPositions()) to its own target while the locked vertices stay put, then
+    // runs iterations() local/global steps starting from the current pose. Call it once per frame
+    // with the same handle list: only the targets change, so the factorization is reused.
+    // Locked handles are skipped. Returns false and changes nothing if the sizes differ, an id is
+    // out of range or no unlocked handle is left.
+    bool solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets);
 
     // Region drag (the GUI gizmo): every movable vertex follows the same offset from the position
     // it had at beginHandleDrag(); locked vertices stay put.

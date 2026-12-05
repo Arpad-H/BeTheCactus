@@ -180,6 +180,20 @@ void DeformableModel::deformWithARAP(int handleRawIndex, const Vector& target) {
     solveWithHandles({ m_RawToMerged[handleRawIndex] }, { target });
 }
 
+bool DeformableModel::solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets) {
+    if (mergedHandles.size() != targets.size()) return false;
+    const int n = mergedVertexCount();
+    bool anyUnlocked = false;
+    for (int m : mergedHandles) {
+        if (m < 0 || m >= n) return false;
+        if (!m_Locked[m]) anyUnlocked = true;
+    }
+    if (!anyUnlocked) return false;
+    m_SettleLeft = 0;  // the caller drives the pose now: drop a settle phase left from a gizmo drag
+    solveWithHandles(mergedHandles, targets);
+    return true;
+}
+
 void DeformableModel::beginHandleDrag() {
     m_DragStart.clear();
     m_DragStart.reserve(m_MovableMerged.size());
