@@ -35,6 +35,7 @@ set(ARAP_SOURCES
     src/EigenARAPModel.cpp
     src/IndexBuffer.cpp
     src/Matrix.cpp
+    src/Metrics.cpp
     src/Model.cpp
     src/ModelFactory.cpp
     src/RGBImage.cpp
@@ -66,6 +67,7 @@ set(ARAP_HEADERS
     src/EigenARAPModel.h
     src/IndexBuffer.h
     src/Matrix.h
+    src/Metrics.h
     src/Model.h
     src/ModelFactory.h
     src/RGBImage.h
