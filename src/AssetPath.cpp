@@ -14,6 +14,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #elif defined(__APPLE__)
 #include <cstdint>
 #include <mach-o/dyld.h>
@@ -98,4 +99,25 @@ std::filesystem::path utf8ToPath(const std::string& utf8) {
 std::string pathToUtf8(const std::filesystem::path& path) {
     const std::u8string utf8 = path.generic_u8string();
     return std::string(utf8.begin(), utf8.end());
+}
+
+std::vector<std::string> utf8Arguments(int argc, char** argv) {
+    std::vector<std::string> args(argv, argv + argc);
+#if defined(_WIN32)
+    int count = 0;
+    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!wide) return args;
+    if (count == argc) {
+        for (int i = 0; i < count; ++i) {
+            const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+            if (bytes <= 0) continue;
+            std::string utf8(static_cast<std::size_t>(bytes), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, utf8.data(), bytes, nullptr, nullptr);
+            utf8.resize(static_cast<std::size_t>(bytes) - 1);  // drop the terminating zero
+            args[i] = std::move(utf8);
+        }
+    }
+    LocalFree(wide);
+#endif
+    return args;
 }

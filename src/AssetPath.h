@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 // Directory that holds the bundled assets (meshes, icons, shaders), with a trailing '/'.
 // Resolved once, first match wins:
@@ -19,3 +20,7 @@ std::string assetPath(const std::string& relativePath);
 // would use the ANSI code page on Windows, which breaks for folders with non-ASCII names.)
 std::filesystem::path utf8ToPath(const std::string& utf8);
 std::string pathToUtf8(const std::filesystem::path& path);
+
+// The command-line arguments as UTF-8. On Windows argv uses the ANSI code page, which cannot hold
+// every file name; this reads the wide command line instead. Elsewhere it returns argv unchanged.
+std::vector<std::string> utf8Arguments(int argc, char** argv);

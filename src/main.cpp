@@ -240,33 +240,34 @@ int main(int argc, char** argv) {
     EvalOptions evalOptions;
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
+    const std::vector<std::string> args = utf8Arguments(argc, argv);
     for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
+        const std::string& arg = args[i];
         if (arg == "--eval") {
             isEvalMode = true;
         } else if (arg == "--bench") {
             isBenchMode = true;
         } else if (arg == "--play" && i + 1 < argc) {
             isPlayMode = true;
-            playOptions.clip = argv[++i];
+            playOptions.clip = args[++i];
         } else if (arg == "--frames" && i + 1 < argc) {
-            const int frames = std::atoi(argv[++i]);
+            const int frames = std::atoi(args[++i].c_str());
             benchOptions.frames = std::max(2, frames);
             playOptions.frames = std::max(1, frames);
         } else if (arg == "--csv" && i + 1 < argc) {
-            playOptions.csvPath = argv[++i];
+            playOptions.csvPath = args[++i];
         } else if (arg == "--binding" && i + 1 < argc) {
-            playOptions.bindingPath = argv[++i];
+            playOptions.bindingPath = args[++i];
         } else if (arg == "--save-binding" && i + 1 < argc) {
-            playOptions.saveBindingPath = argv[++i];
+            playOptions.saveBindingPath = args[++i];
         } else if (arg == "--mapping" && i + 1 < argc) {
-            playOptions.mapping = argv[++i];
+            playOptions.mapping = args[++i];
             if (playOptions.mapping != "mirror" && playOptions.mapping != "anatomical") {
                 std::cerr << "--mapping must be mirror or anatomical" << std::endl;
                 return 1;
             }
         } else if (arg == "--scale" && i + 1 < argc) {
-            playOptions.scale = static_cast<float>(std::atof(argv[++i]));
+            playOptions.scale = static_cast<float>(std::atof(args[++i].c_str()));
         } else if (arg == "--follow-turns") {
             playOptions.followTurns = true;
         } else if (arg.size() > 4 && arg.compare(arg.size() - 4, 4, ".obj") == 0) {
@@ -274,10 +275,10 @@ int main(int argc, char** argv) {
         } else if (arg == "--no-gt") {
             evalOptions.compareGT = false;
         } else if (arg == "--iters" && i + 1 < argc) {
-            evalOptions.iterations = std::max(1, std::atoi(argv[++i]));
+            evalOptions.iterations = std::max(1, std::atoi(args[++i].c_str()));
             playOptions.iterations = evalOptions.iterations;
         } else if (arg == "--repeats" && i + 1 < argc) {
-            evalOptions.repeats = std::max(1, std::atoi(argv[++i]));
+            evalOptions.repeats = std::max(1, std::atoi(args[++i].c_str()));
         } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
             selectedType = arg;
             typeGiven = true;
