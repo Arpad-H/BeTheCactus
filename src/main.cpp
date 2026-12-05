@@ -395,13 +395,15 @@ int main(int argc, char** argv) {
 
 // Process all input
 void processInput(GLFWwindow *window) {
-    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+    // Keys typed into a text field (a clip or binding path) belong to that field.
+    const bool typing = ImGui::GetIO().WantTextInput;
+    if (!typing && glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
     // 'r' resets the model once per key press (not on every frame while the key is held)
     static bool resetKeyWasDown = false;
     const bool resetKeyDown = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
-    if (g_App && resetKeyDown && !resetKeyWasDown) {
+    if (g_App && !typing && resetKeyDown && !resetKeyWasDown) {
         g_App->resetARAPModel();
     }
     resetKeyWasDown = resetKeyDown;
