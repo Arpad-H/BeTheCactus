@@ -73,6 +73,27 @@ const char* axisName(SourceAxis axis) {
     }
 }
 
+const char* groupModeName(GroupMode mode) {
+    return mode == GroupMode::Move ? "move" : "rotate";
+}
+
+bool parseGroupMode(const std::string& word, GroupMode& mode) {
+    const std::string w = lowerCase(word);
+    if (w == "move") mode = GroupMode::Move;
+    else if (w == "rotate") mode = GroupMode::Rotate;
+    else return false;
+    return true;
+}
+
+const std::vector<std::string>& mocopiJointNames() {
+    static const std::vector<std::string> names = {
+        "root", "torso_1", "torso_2", "torso_3", "torso_4", "torso_5", "torso_6", "torso_7", "neck_1", "neck_2", "head",
+        "l_shoulder", "l_up_arm", "l_low_arm", "l_hand", "r_shoulder", "r_up_arm", "r_low_arm", "r_hand",
+        "l_up_leg", "l_low_leg", "l_foot", "l_toes", "r_up_leg", "r_low_leg", "r_foot", "r_toes",
+    };
+    return names;
+}
+
 // ---------------------------------------------------------------- file
 
 bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
@@ -83,7 +104,7 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
     }
     out << "# ARAP Visualizer motion-capture binding\n"
            "# Vertex ids are solver ids: render vertices at the same position count once.\n"
-           "# group <joint> <rotate|move> <vertex ids>: the vertices follow that joint.\n"
+           "# group <joint> <move|rotate> <vertex ids>: the vertices follow that joint.\n"
         << "version 1\n"
         << "mesh " << mesh << "\n"
         << "vertices " << vertexCount << "\n"
@@ -97,7 +118,7 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
     writeIds(out, locked);
     out << "\n";
     for (const BindingGroup& group : groups) {
-        out << "group " << group.joint << (group.rotate ? " rotate" : " move");
+        out << "group " << group.joint << ' ' << groupModeName(group.mode);
         writeIds(out, group.vertices);
         out << "\n";
     }
@@ -141,10 +162,9 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             if (key == "group") {
                 BindingGroup group;
                 std::string mode;
-                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <rotate|move> <vertex ids>'");
-                if (mode == "rotate") group.rotate = true;
-                else if (mode == "move") group.rotate = false;
-                else return fail("expected 'rotate' or 'move' after the joint name, found '" + mode + "'");
+                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <move|rotate> <vertex ids>'");
+                if (!parseGroupMode(mode, group.mode))
+                    return fail("expected 'move' or 'rotate' after the joint name, found '" + mode + "'");
                 b.groups.push_back(std::move(group));
                 ids = &b.groups.back().vertices;
             }
@@ -222,6 +242,73 @@ bool MocapBinding::validate(int solverVertexCount, std::string& error) const {
     return true;
 }
 
+// ---------------------------------------------------------------- edits
+
+namespace {
+
+// The valid ids, ascending and each once.
+std::vector<int> cleanIds(const std::vector<int>& ids, int vertexCount) {
+    std::vector<int> out;
+    out.reserve(ids.size());
+    for (int id : ids)
+        if (id >= 0 && (vertexCount <= 0 || id < vertexCount)) out.push_back(id);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+// 'list' without the ids in 'sortedIds'.
+void removeIds(std::vector<int>& list, const std::vector<int>& sortedIds) {
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&](int id) { return std::binary_search(sortedIds.begin(), sortedIds.end(), id); }),
+               list.end());
+}
+
+// 'list' with the ids in 'sortedIds' added, ascending and each once.
+void addIds(std::vector<int>& list, const std::vector<int>& sortedIds) {
+    list.insert(list.end(), sortedIds.begin(), sortedIds.end());
+    std::sort(list.begin(), list.end());
+    list.erase(std::unique(list.begin(), list.end()), list.end());
+}
+
+}  // namespace
+
+int MocapBinding::addGroup(const std::string& joint, GroupMode mode) {
+    groups.push_back({ joint, mode, {} });
+    return static_cast<int>(groups.size()) - 1;
+}
+
+void MocapBinding::removeGroup(int group) {
+    if (group < 0 || group >= static_cast<int>(groups.size())) return;
+    groups.erase(groups.begin() + group);
+}
+
+void MocapBinding::assign(int group, const std::vector<int>& ids) {
+    if (group < 0 || group >= static_cast<int>(groups.size())) return;
+    const std::vector<int> clean = cleanIds(ids, vertexCount);
+    removeIds(locked, clean);
+    for (int g = 0; g < static_cast<int>(groups.size()); ++g)
+        if (g != group) removeIds(groups[g].vertices, clean);
+    addIds(groups[group].vertices, clean);
+}
+
+void MocapBinding::lock(const std::vector<int>& ids) {
+    const std::vector<int> clean = cleanIds(ids, vertexCount);
+    for (BindingGroup& g : groups) removeIds(g.vertices, clean);
+    addIds(locked, clean);
+}
+
+void MocapBinding::release(const std::vector<int>& ids) {
+    const std::vector<int> clean = cleanIds(ids, vertexCount);
+    removeIds(locked, clean);
+    for (BindingGroup& g : groups) removeIds(g.vertices, clean);
+}
+
+void MocapBinding::clear() {
+    locked.clear();
+    groups.clear();
+}
+
 // ---------------------------------------------------------------- automatic binding
 
 MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& meshName, MocapMapping mapping) {
@@ -255,18 +342,18 @@ MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& me
         return best;
     };
     const bool mirror = mapping == MocapMapping::Mirror;
-    struct Tip { int vertex; const char* joint; bool rotate; };
+    struct Tip { int vertex; const char* joint; GroupMode mode; };
     const Tip tips[] = {
-        { highest([](const Vector&) { return true; }), "head", true },
+        { highest([](const Vector&) { return true; }), "head", GroupMode::Rotate },
         // -X is the left of the screen: the player's left hand in a mirror, their right hand otherwise
-        { highest([&](const Vector& p) { return p.X <= lo.X + kSideBand * width; }), mirror ? "l_hand" : "r_hand", false },
-        { highest([&](const Vector& p) { return p.X >= hi.X - kSideBand * width; }), mirror ? "r_hand" : "l_hand", false },
+        { highest([&](const Vector& p) { return p.X <= lo.X + kSideBand * width; }), mirror ? "l_hand" : "r_hand", GroupMode::Move },
+        { highest([&](const Vector& p) { return p.X >= hi.X - kSideBand * width; }), mirror ? "r_hand" : "l_hand", GroupMode::Move },
     };
 
     std::vector<int> tipOfGroup;
     for (const Tip& tip : tips) {
         if (tip.vertex < 0 || std::find(tipOfGroup.begin(), tipOfGroup.end(), tip.vertex) != tipOfGroup.end()) continue;
-        b.groups.push_back({ tip.joint, tip.rotate, {} });
+        b.groups.push_back({ tip.joint, tip.mode, {} });
         tipOfGroup.push_back(tip.vertex);
     }
     // every free vertex within the radius joins the group of the nearest tip

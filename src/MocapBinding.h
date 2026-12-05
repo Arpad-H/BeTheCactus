@@ -15,11 +15,17 @@ enum class MocapMapping { Mirror, Anatomical };
 // A direction in the source's coordinates. Auto: detected from the skeleton's bind pose.
 enum class SourceAxis { Auto, PosX, NegX, PosY, NegY, PosZ, NegZ };
 
+// How a group follows its joint.
+enum class GroupMode {
+    Move,    // moves with the joint
+    Rotate,  // moves with the joint and turns with it about the group's centre
+};
+
 // Vertices that follow one joint.
 struct BindingGroup {
-    std::string joint;          // joint name in the source skeleton
-    bool rotate = true;         // follow the joint's rotation as well as its position
-    std::vector<int> vertices;  // solver vertex ids
+    std::string joint;                  // joint name in the source skeleton
+    GroupMode mode = GroupMode::Rotate;
+    std::vector<int> vertices;          // solver vertex ids (ascending after an edit)
 };
 
 // Which vertices follow which joint, which stay locked, and how the motion is mapped onto the mesh.
@@ -42,6 +48,15 @@ struct MocapBinding {
     bool load(const std::string& utf8Path, std::string& error);
     // Every id in range, no vertex in two groups or both locked and in a group.
     bool validate(int solverVertexCount, std::string& error) const;
+
+    // ---- edits (solver ids; negative ids and ids >= vertexCount are ignored)
+    // Each vertex is locked, in one group, or free; an edit keeps it that way.
+    int addGroup(const std::string& joint, GroupMode mode);  // a new empty group; returns its index
+    void removeGroup(int group);                             // its vertices become free
+    void assign(int group, const std::vector<int>& ids);     // into this group, out of the others and the locked set
+    void lock(const std::vector<int>& ids);                  // into the locked set, out of every group
+    void release(const std::vector<int>& ids);               // free: out of the locked set and every group
+    void clear();                                            // nothing locked and no groups; the settings stay
 };
 
 // The automatic binding for a mesh that stands upright (+Y) and faces +Z: the bottom 10 % is locked,
@@ -57,5 +72,10 @@ std::string otherSideJoint(const std::string& name);
 // Finds a joint by name, also under common other names (mocopi "l_hand" = "LeftHand", "root" = "Hips").
 int findJoint(const Skeleton& skeleton, const std::string& name);
 
+// mocopi's 27 joints in its order: the joints to choose from when no clip is loaded.
+const std::vector<std::string>& mocopiJointNames();
+
 const char* mappingName(MocapMapping mapping);  // "mirror", "anatomical"
 const char* axisName(SourceAxis axis);          // "auto", "+X", ...
+const char* groupModeName(GroupMode mode);      // "move", "rotate"
+bool parseGroupMode(const std::string& word, GroupMode& mode);

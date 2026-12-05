@@ -90,6 +90,7 @@ void MocapDriver::useAutoBinding() {
     binding.scale = m_Binding.scale;
     binding.root = m_Binding.root;
     m_Binding = std::move(binding);
+    m_BindingEdited = false;
     prepare();
     if (m_Active) applyConstraints();
 }
@@ -110,13 +111,16 @@ bool MocapDriver::loadBinding(const std::string& utf8Path, std::string& error) {
     if (!binding.validate(n, error)) return false;
     binding.mesh = fileName(m_MeshPath);  // the vertex count matched: keep it when the variant changes
     m_Binding = std::move(binding);
+    m_BindingEdited = false;
     prepare();
     if (m_Active) applyConstraints();
     return true;
 }
 
-bool MocapDriver::saveBinding(const std::string& utf8Path, std::string& error) const {
-    return m_Binding.save(utf8Path, error);
+bool MocapDriver::saveBinding(const std::string& utf8Path, std::string& error) {
+    if (!m_Binding.save(utf8Path, error)) return false;
+    m_BindingEdited = false;
+    return true;
 }
 
 std::string MocapDriver::defaultBindingPath() const {
@@ -130,27 +134,90 @@ void MocapDriver::setMapping(MocapMapping mapping) {
     if (mapping == m_Binding.mapping) return;
     m_Binding.mapping = mapping;
     for (BindingGroup& group : m_Binding.groups) group.joint = otherSideJoint(group.joint);
-    prepare();
-    m_NeedsSolve = true;
+    bindingChanged(false);
 }
 
 void MocapDriver::setIgnoreTurns(bool ignore) {
+    if (ignore == m_Binding.ignoreTurns) return;
     m_Binding.ignoreTurns = ignore;
-    prepare();
-    m_NeedsSolve = true;
+    bindingChanged(false);
 }
 
 void MocapDriver::setScale(float multiplier) {
-    m_Binding.scale = std::clamp(multiplier, 0.01f, 100.0f);
-    prepare();
-    m_NeedsSolve = true;
+    const float scale = std::clamp(multiplier, 0.01f, 100.0f);
+    if (scale == m_Binding.scale) return;
+    m_Binding.scale = scale;
+    bindingChanged(false);
 }
 
-void MocapDriver::setGroupRotates(int group, bool rotate) {
-    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
-    m_Binding.groups[group].rotate = rotate;
+// ---------------------------------------------------------------- binding edits
+
+std::vector<std::string> MocapDriver::jointNames() const {
+    return hasClip() ? m_Clip->skeleton().names : mocopiJointNames();
+}
+
+std::vector<int> MocapDriver::toSolverIds(const std::vector<int>& renderIds) const {
+    std::vector<int> ids;
+    if (!m_Model) return ids;
+    ids.reserve(renderIds.size());
+    const int n = m_Model->getVertexCount();
+    for (int r : renderIds)
+        if (r >= 0 && r < n) ids.push_back(m_Model->toMerged(r));
+    return ids;
+}
+
+void MocapDriver::bindingChanged(bool lockedSetChanged) {
+    m_BindingEdited = true;
     prepare();
-    m_NeedsSolve = true;
+    if (m_Active && lockedSetChanged) applyConstraints();  // also solves again
+    else m_NeedsSolve = true;
+}
+
+int MocapDriver::addGroup(const std::string& joint, GroupMode mode) {
+    const int group = m_Binding.addGroup(joint, mode);
+    bindingChanged(false);
+    return group;
+}
+
+void MocapDriver::removeGroup(int group) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
+    m_Binding.removeGroup(group);
+    bindingChanged(false);
+}
+
+void MocapDriver::setGroupJoint(int group, const std::string& joint) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size()) || joint.empty()) return;
+    m_Binding.groups[group].joint = joint;
+    bindingChanged(false);
+}
+
+void MocapDriver::setGroupMode(int group, GroupMode mode) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
+    m_Binding.groups[group].mode = mode;
+    bindingChanged(false);
+}
+
+void MocapDriver::assignVertices(int group, const std::vector<int>& renderIds) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
+    const std::size_t lockedBefore = m_Binding.locked.size();
+    m_Binding.assign(group, toSolverIds(renderIds));
+    bindingChanged(m_Binding.locked.size() != lockedBefore);
+}
+
+void MocapDriver::lockVertices(const std::vector<int>& renderIds) {
+    m_Binding.lock(toSolverIds(renderIds));
+    bindingChanged(true);
+}
+
+void MocapDriver::releaseVertices(const std::vector<int>& renderIds) {
+    const std::size_t lockedBefore = m_Binding.locked.size();
+    m_Binding.release(toSolverIds(renderIds));
+    bindingChanged(m_Binding.locked.size() != lockedBefore);
+}
+
+void MocapDriver::clearBinding() {
+    m_Binding.clear();
+    bindingChanged(true);
 }
 
 void MocapDriver::calibrate() {
@@ -233,7 +300,7 @@ void MocapDriver::computeTargets(const Pose& pose) {
     std::size_t k = 0;
     for (const DrivenGroup& group : m_Groups) {
         const Eigen::Vector3f d = s * (m_C * (m_BodyPositions[group.joint] - m_RefPositions[group.joint]));
-        if (group.rotate) {
+        if (group.mode == GroupMode::Rotate) {
             const Eigen::Matrix3f dR =
                 m_C * (m_BodyRotations[group.joint] * m_RefRotations[group.joint].transpose()) * m_C.transpose();
             for (const Eigen::Vector3f& v : group.rest) m_Targets[k++] = toVector(group.pivot + dR * (v - group.pivot) + d);
@@ -274,6 +341,7 @@ void MocapDriver::prepare() {
     m_Ready = false;
     m_Groups.clear();
     m_GroupRaw.clear();
+    m_LockedRaw.clear();
     m_Handles.clear();
     m_Targets.clear();
     m_Warnings.clear();
@@ -289,6 +357,8 @@ void MocapDriver::prepare() {
         for (int m : group.vertices) raw.push_back(m_Model->toRaw(m));
         m_GroupRaw.push_back(std::move(raw));
     }
+    m_LockedRaw.reserve(m_Binding.locked.size());
+    for (int m : m_Binding.locked) m_LockedRaw.push_back(m_Model->toRaw(m));
     const std::vector<Vector>& rest = m_Model->restPositions();
     if (rest.empty()) return;
     Eigen::Vector3f lo = rest[0].toEigenVector(), hi = lo;
@@ -349,7 +419,7 @@ void MocapDriver::prepare() {
         }
         DrivenGroup driven;
         driven.joint = joint;
-        driven.rotate = group.rotate;
+        driven.mode = group.mode;
         for (int m : group.vertices) {
             driven.rest.push_back(rest[m].toEigenVector());
             driven.pivot += driven.rest.back();

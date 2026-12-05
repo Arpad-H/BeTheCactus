@@ -55,7 +55,7 @@ void printSetup(const MocapDriver& driver, const DeformableModel& model, const s
     std::printf("Scale:   %.4f (automatic %.4f x %.2f)\n", driver.motionScale(), driver.autoScale(), b.scale);
     std::printf("Binding: %zu locked", b.locked.size());
     for (const BindingGroup& g : b.groups)
-        std::printf("; %s (%s, %zu vertices)", g.joint.c_str(), g.rotate ? "rotate" : "move", g.vertices.size());
+        std::printf("; %s (%s, %zu vertices)", g.joint.c_str(), groupModeName(g.mode), g.vertices.size());
     std::printf("\n");
     for (const std::string& w : driver.warnings()) std::printf("Warning: %s\n", w.c_str());
 }

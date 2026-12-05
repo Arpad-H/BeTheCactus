@@ -318,8 +318,8 @@ void UIManager::showMocapWindow() {
         ImGui::SameLine();
         ImGui::Text("%s: %zu vertices", group.joint.c_str(), group.vertices.size());
         ImGui::SameLine(250);
-        bool rotate = group.rotate;
-        if (ImGui::Checkbox("rotate", &rotate)) mocap.setGroupRotates(g, rotate);
+        bool rotate = group.mode == GroupMode::Rotate;
+        if (ImGui::Checkbox("rotate", &rotate)) mocap.setGroupMode(g, rotate ? GroupMode::Rotate : GroupMode::Move);
         ImGui::PopID();
     }
     if (ImGui::Button("Automatic")) {

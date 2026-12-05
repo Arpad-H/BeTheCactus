@@ -47,15 +47,28 @@ public:
     void useAutoBinding();  // keeps the mapping and the other settings
     // Keeps the current binding on failure (unreadable file, made for another mesh, bad ids).
     bool loadBinding(const std::string& utf8Path, std::string& error);
-    bool saveBinding(const std::string& utf8Path, std::string& error) const;
+    bool saveBinding(const std::string& utf8Path, std::string& error);
     std::string defaultBindingPath() const;  // next to the mesh: <name>.binding.txt
+    // True after any change to the binding, until it is saved, loaded or made automatically.
+    bool bindingEdited() const { return m_BindingEdited; }
 
     // Settings; each keeps the reference pose.
     void setMapping(MocapMapping mapping);  // also moves the hands' groups to the other side's joints
     void setIgnoreTurns(bool ignore);
     void setScale(float multiplier);
-    void setGroupRotates(int group, bool rotate);
     void calibrate();  // the pose shown now becomes the reference pose
+
+    // ---- binding edits (the painting tools); vertex ids are render ids, as the box selection gives them
+    // The joints to choose from: the clip's, or mocopi's while no clip is loaded.
+    std::vector<std::string> jointNames() const;
+    int addGroup(const std::string& joint, GroupMode mode);  // a new empty group; returns its index
+    void removeGroup(int group);
+    void setGroupJoint(int group, const std::string& joint);
+    void setGroupMode(int group, GroupMode mode);
+    void assignVertices(int group, const std::vector<int>& renderIds);  // out of the locked set and other groups
+    void lockVertices(const std::vector<int>& renderIds);                // out of every group
+    void releaseVertices(const std::vector<int>& renderIds);             // out of the locked set and every group
+    void clearBinding();                                                 // nothing locked, no groups
 
     // ---- driving
     bool active() const { return m_Active; }
@@ -80,21 +93,24 @@ public:
     // The driven vertices (solver ids) and their targets for the last driven pose.
     const std::vector<int>& handles() const { return m_Handles; }
     const std::vector<Vector>& targets() const { return m_Targets; }
-    // Render vertex ids of each binding group (for drawing them in their colours).
+    // Render vertex ids of each binding group and of the locked set (for drawing them), also without a clip.
     const std::vector<std::vector<int>>& groupRawIndices() const { return m_GroupRaw; }
+    const std::vector<int>& lockedRawIndices() const { return m_LockedRaw; }
     // Bones of the last driven pose in mesh coordinates, beside the mesh: pairs of end points.
     void skeletonSegments(std::vector<Vector>& endpoints) const;
 
 private:
     struct DrivenGroup {
         int joint = -1;
-        bool rotate = true;
+        GroupMode mode = GroupMode::Rotate;
         Eigen::Vector3f pivot = Eigen::Vector3f::Zero();
         std::vector<Eigen::Vector3f> rest;  // rest positions of its vertices
     };
 
     void prepare();           // joints, axes, scale and groups for the current clip, model and binding
     void applyConstraints();  // the binding's locked set on the active model, rest pose
+    void bindingChanged(bool lockedSetChanged);  // after an edit: prepare again and re-apply
+    std::vector<int> toSolverIds(const std::vector<int>& renderIds) const;
     void detectAxes(const Skeleton& skeleton, const Pose& bind);
     // Positions relative to the root and rotations, with the body's turn removed if ignoreTurns.
     void toBodyFrame(const Pose& pose, Eigen::Matrix3f& heading, std::vector<Eigen::Vector3f>& positions,
@@ -108,6 +124,7 @@ private:
     DeformableModel* m_Model = nullptr;
     std::string m_MeshPath;
     MocapBinding m_Binding;
+    bool m_BindingEdited = false;
 
     bool m_Active = false;
     int m_Iterations = 10;
@@ -120,6 +137,7 @@ private:
     bool m_Ready = false;
     std::vector<DrivenGroup> m_Groups;
     std::vector<std::vector<int>> m_GroupRaw;
+    std::vector<int> m_LockedRaw;
     std::vector<int> m_Handles;    // solver ids of all driven vertices, group after group
     std::vector<Vector> m_Targets;
     int m_Root = 0;
