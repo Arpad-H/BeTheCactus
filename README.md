@@ -57,7 +57,7 @@ To deform the mesh:
 2. Click **Movable**, then drag a box around the vertices you want to move (drawn green). A transform gizmo appears at their centre.
 3. Drag one of the gizmo's axes with the left mouse button. The movable vertices follow the gizmo, the fixed ones stay put, and the rest of the mesh deforms as rigidly as possible.
 
-**Deselect** removes vertices from both sets. Hold the right mouse button to orbit the camera and use the scroll wheel to zoom. Press `r` to move the mesh back to its rest pose and clear both sets.
+**Deselect** removes vertices from both sets. Hold the right mouse button to orbit the camera and use the scroll wheel to zoom. Press `r` to move the mesh back to its rest pose and clear both sets (keys typed into a text field, such as a file path, do not count).
 
 The "Motion capture" window lets a recorded motion drive the mesh instead of the gizmo (see [Motion capture](#motion-capture)).
 
@@ -102,16 +102,33 @@ A motion clip can drive the mesh without a rig. A *binding* gives each driving j
 `ARAP-Visualizer eigen --bvh path/to/clip.bvh` opens the window with the clip playing. Otherwise, load a clip in the "Motion capture" window: pick one from the `assets/mocap/` list (any BVH files you put in that folder), or type a path and press **Load**.
 
 - **Drive the mesh** switches between the clip and the gizmo. While the clip drives the mesh, the gizmo, the box selection and the "Mark Vertex Actions" buttons are off. `r` ends it.
-- **Play**/**Pause**, **Loop** and the **Frame** slider control the clip. **Calibrate** makes the pose shown now the reference pose: in that pose the mesh has its rest shape. A newly loaded clip uses its first frame.
-- **Iterations / frame** (default 10): each new frame of the clip gets one solve with this many iterations. While the clip is paused, the solver keeps refining until the mesh stops moving.
-- **Mirror** and **Anatomical** set the mapping. With Mirror, the player's left hand moves the arm on the left of the screen, as in a mirror. With Anatomical it moves the mesh's own left arm, which is on the right of the screen.
+- **Play**/**Pause**, **Loop** and the **Frame** slider control the clip. **Calibrate** makes the pose shown now the reference pose: in that pose the mesh has its rest shape, except for aim groups, which always point along their limb. A newly loaded clip uses its first frame.
+- **Iterations / frame** (default 10): each new frame of the clip gets one solve with this many iterations. While the clip is paused, the solver keeps refining until the mesh stops moving. Each solve starts from the previous pose, so after a jump (the Frame slider, loading a binding) a pose whose targets cross the trunk can settle into another shape, for example with an arm in front of the trunk instead of behind it.
+- **Mirror** and **Anatomical** set the mapping. With Mirror, the player's left hand moves the arm on the left of the screen, as in a mirror. With Anatomical it moves the mesh's own left arm, which is on the right of the screen. Switching gives each group the matching joint on the other side of the body (an aim group's start joint too), so each arm keeps its vertices.
 - **Ignore body turns** measures the motion in the body's own frame, so the mesh does not swing round when the player turns. **Scale** multiplies the automatic motion scale.
-- **Binding** lists the locked vertices and the groups in their colours. With **rotate**, a group turns with its joint as well as moving with it. **Automatic** rebuilds the default binding. **Save** and **Load** write and read a binding file (by default `<mesh>.binding.txt` next to the mesh).
+- **Binding** lists the locked vertices and the groups in their colours, with the tools to paint them (see [Painting a binding](#painting-a-binding)). **Automatic** rebuilds the default binding and **Clear** empties it. **Save** and **Load** write and read a binding file (by default `<mesh>.binding.txt` next to the mesh). While the binding has edits that are not saved, "(changed, not saved)" shows, and **Automatic**, **Clear** and **Load** ask before they replace it.
 - **Show skeleton** draws the clip's skeleton beside the mesh, scaled and mapped the way the binding uses it.
+
+### Painting a binding
+
+A binding is painted with boxes, like the fixed and movable vertices. While a paint tool is on, the clip does not drive the mesh, the mesh shows its rest pose, and a frame in the tool's colour goes round the window, with a hint at the top. **Done** or a right-click (without dragging) ends painting.
+
+1. Start from **Automatic** or from nothing (**Clear**).
+2. Pick a joint in the list next to **Add group** and click **Add group**. The new group becomes the paint target (the round button in its row is on): drag boxes over the vertices that should follow the joint. To paint another group later, click the round button in its row.
+3. **Lock** paints the locked vertices (red), for example the bottom of the mesh. **Free** takes vertices out of the locked set and out of every group.
+4. In a group's row, choose its joint and its mode (**move**, **rotate** or **aim**; see below). **x** removes the group, and its vertices become free.
+5. An aim group has a second row. **from** is its start joint (**auto**: two joints up, for a hand the upper arm). **Set** picks its pivot: drag one box over the vertices where the limb meets the body. While painting, each pivot shows as a dot ringed in white.
+6. **Save**, then switch **Drive the mesh** on to try the binding.
+
+A vertex belongs to one group or to the locked set at most: painting it into one takes it out of the others. A box selects every vertex inside it, including those hidden behind the mesh, so a box over an arm takes its whole cross-section.
 
 ### How the groups follow the joints
 
-Each frame, the joints' positions and rotations are taken relative to the root and compared with the reference pose. A group moves by its joint's displacement times the motion scale. With **rotate** it also turns about its own centre by the joint's change of rotation.
+Each frame, the joints' positions and rotations are taken relative to the root and compared with the reference pose. A group follows its joint in one of three modes:
+
+- **move**: the group moves by its joint's displacement times the motion scale.
+- **rotate**: it also turns about its own centre by the joint's change of rotation.
+- **aim**: it turns about its pivot so that it points along the limb, from its start joint to its joint, and moves with the start joint. The direction is absolute: when the player's arm hangs down, the mesh's arm hangs down too, whatever shape the arm has at rest. In a T-pose the arm points sideways. Without a pivot the group turns about its own centre.
 
 The motion scale fits the skeleton's height and width in the reference pose to the mesh's. The clip's up axis comes from the root-to-head direction and its facing direction from the left and right arm joints, both in the reference pose. The motion is then converted to the mesh's axes (Y up, facing +Z).
 
@@ -119,9 +136,11 @@ Without a binding file, a binding is made from the mesh's shape:
 
 - the bottom 10% (by height) is locked;
 - the vertices within 10% of the height of the highest point follow `head` and rotate with it;
-- those around the highest points of the left and right 15% (by width) follow the hands.
+- those around the highest points of the left and right 15% (by width) follow the hands and aim. The pivot is the ring where the arm leaves the trunk: the arm's vertices next to the trunk, which is taken as the locked base's width plus 25%. A hand group whose arm has no such ring only moves.
 
-This suits the cactus; other meshes need their own binding file.
+This suits the cactus; other meshes need their own binding, painted in the window or written as a file.
+
+The cactus's arms used to follow the hands with **move**. When the player lowered their arms, the hands' displacement pulled the arm tips into the trunk and the arms looped around it. With **aim**, lowered arms hang at the cactus's sides. When the player's hands cross in front of the body, the arms still cross the trunk, because they point where the player's arms point.
 
 ### Headless playback
 
@@ -157,10 +176,15 @@ facing auto                     # the direction the character faces in the refer
 scale 1                         # multiplies the automatic motion scale
 root root                       # the joint the motion is measured from
 locked 0 1 2 3 4 5 ...          # vertices that stay in place
-group head rotate 18 21 24 ...  # a joint, rotate or move, and its vertices
-group l_hand move 357 359 ...
-group r_hand move 284 285 ...
+group head rotate 18 21 24 ...  # a joint, its mode (move, rotate or aim) and its vertices
+group l_hand aim 357 359 ...
+pivot 304 305 307 ...           # optional, for the group above: the vertices it turns about
+group r_hand aim 284 285 ...
+from r_up_arm                   # optional, for the group above: its start joint (default: two joints up)
+pivot 196 197 198 ...
 ```
+
+`from` and `pivot` lines belong to the `group` line above them.
 
 Joint names are matched exactly first, then ignoring case and a `namespace:` prefix. For the root, the hands, the arms and the shoulders, common names from other skeletons (`Hips`, `LeftHand`, `RightArm`, ...) and mocopi's names also match each other.
 
