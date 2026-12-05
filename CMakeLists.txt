@@ -29,6 +29,7 @@ set(ARAP_SOURCES
     src/AssetPath.cpp
     src/Bench.cpp
     src/BaseModel.cpp
+    src/Bvh.cpp
     src/Camera.cpp
     src/Color.cpp
     src/DeformableModel.cpp
@@ -38,6 +39,7 @@ set(ARAP_SOURCES
     src/Metrics.cpp
     src/Model.cpp
     src/ModelFactory.cpp
+    src/Pose.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
     src/StbImage.cpp
@@ -61,6 +63,7 @@ set(ARAP_HEADERS
     src/AssetPath.h
     src/Bench.h
     src/BaseModel.h
+    src/Bvh.h
     src/Camera.h
     src/Color.h
     src/DeformableModel.h
@@ -70,6 +73,7 @@ set(ARAP_HEADERS
     src/Metrics.h
     src/Model.h
     src/ModelFactory.h
+    src/Pose.h
     src/RGBImage.h
     src/Ray.h
     src/SRARAPDeformer.h
