@@ -21,5 +21,6 @@ enum class BindingTool {
     Assign,   // add them to the chosen group
     Lock,     // lock them
     Release,  // take them out of the groups and the locked set
+    Pivot,    // the chosen group turns about their centre (one box, then the tool turns off)
 };
 #endif //ARAP_VISUALIZER_SHAREDENUMS_H

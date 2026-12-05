@@ -517,6 +517,21 @@ void Application::drawMocap() {
             drawPoints(groups[g], groupColor(g), target ? 10.0f : 7.0f);
         }
     }
+    if (painting) {  // the pivots of the aim groups: a dot in the group's colour, ringed in white
+        const MocapBinding& binding = m_Mocap.binding();
+        const std::vector<Vector>& pivots = m_Mocap.groupPivots();
+        for (int g = 0; g < static_cast<int>(binding.groups.size()) && g < static_cast<int>(pivots.size()); ++g) {
+            if (binding.groups[g].mode != GroupMode::Aim) continue;
+            for (int pass = 0; pass < 2; ++pass) {
+                pPointShader->pointSize(pass == 0 ? 18.0f : 12.0f);
+                pPointShader->color(pass == 0 ? Color(1.0f, 1.0f, 1.0f) : groupColor(g));
+                pPointShader->activate(Cam);
+                glBegin(GL_POINTS);
+                glVertex3f(pivots[g].X, pivots[g].Y, pivots[g].Z);
+                glEnd();
+            }
+        }
+    }
     pPointShader->pointSize(5.0f);
 
     if (showSkeleton) {
@@ -598,6 +613,10 @@ void Application::performBoxSelection() {
                 case BindingTool::Assign: m_Mocap.assignVertices(m_PaintGroup, selectedIndices); break;
                 case BindingTool::Lock: m_Mocap.lockVertices(selectedIndices); break;
                 case BindingTool::Release: m_Mocap.releaseVertices(selectedIndices); break;
+                case BindingTool::Pivot:
+                    m_Mocap.setGroupPivot(m_PaintGroup, selectedIndices);
+                    m_BindingTool = BindingTool::None;  // a pivot takes one box
+                    break;
                 case BindingTool::None: break;
             }
             continue;

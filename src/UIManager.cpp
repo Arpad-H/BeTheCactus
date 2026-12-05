@@ -345,7 +345,7 @@ void UIManager::showMocapWindow() {
     ImGui::Text("Locked: %zu vertices", binding.locked.size());
 
     // one row per group: colour, paint target, joint, mode, size, remove
-    static const char *modeNames[] = {"move", "rotate"};  // GroupMode order
+    static const char *modeNames[] = {"move", "rotate", "aim"};  // GroupMode order
     int removeGroup = -1;
     for (int g = 0; g < groupCount; ++g) {
         const BindingGroup &group = binding.groups[g];
@@ -372,12 +372,46 @@ void UIManager::showMocapWindow() {
         if (ImGui::Combo("##mode", &mode, modeNames, IM_ARRAYSIZE(modeNames))) mocap.setGroupMode(g, static_cast<GroupMode>(mode));
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("move: the group moves with the joint.\n"
-                              "rotate: it also turns with the joint, about its own centre.");
+                              "rotate: it also turns with the joint, about its own centre.\n"
+                              "aim: it turns about its pivot to follow the direction from the start joint to the\n"
+                              "joint (for a hand: the whole arm), and moves with the start joint.");
         ImGui::SameLine();
         ImGui::Text("%zu", group.vertices.size());
         ImGui::SameLine();
         if (ImGui::SmallButton("x")) removeGroup = g;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Remove this group; its vertices become free");
+
+        if (group.mode == GroupMode::Aim) {  // start joint and pivot
+            ImGui::Indent(40);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("from");
+            ImGui::SameLine();
+            const std::string resolved = mocap.fromJointName(g);
+            const std::string preview =
+                group.from.empty() ? (resolved.empty() ? std::string("auto") : "auto (" + resolved + ")") : group.from;
+            ImGui::SetNextItemWidth(125);
+            if (ImGui::BeginCombo("##from", preview.c_str())) {
+                if (ImGui::Selectable("auto", group.from.empty())) mocap.setGroupFrom(g, "");
+                for (const std::string &joint: joints)
+                    if (ImGui::Selectable(joint.c_str(), joint == group.from)) mocap.setGroupFrom(g, joint);
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The start joint: the group follows the direction from it to %s.\n"
+                                  "auto: two joints up (for a hand, the upper arm).", group.joint.c_str());
+            ImGui::SameLine();
+            if (group.pivot.empty()) ImGui::TextUnformatted("pivot: centre");
+            else ImGui::Text("pivot: %zu", group.pivot.size());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Set")) {
+                application->setPaintGroup(g);
+                application->setBindingTool(BindingTool::Pivot);
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Drag one box over the vertices the group turns about, where the limb meets the\n"
+                                  "body. Without a pivot the group turns about its own centre.");
+            ImGui::Unindent(40);
+        }
         ImGui::PopID();
     }
     if (removeGroup >= 0) {
@@ -517,9 +551,17 @@ void UIManager::drawBindingToolGuide() {
             color = Color(1.0f, 1.0f, 0.0f);
             text = "Freeing vertices";
             break;
+        case BindingTool::Pivot: {
+            const int g = application->paintGroup();
+            color = Color(1.0f, 1.0f, 1.0f);
+            text = "Pivot of " +
+                   (g >= 0 && g < static_cast<int>(binding.groups.size()) ? binding.groups[g].joint : std::string("?")) +
+                   ": drag one box over the vertices it turns about (where the limb meets the body). Right-click to cancel.";
+            break;
+        }
         case BindingTool::None: return;
     }
-    text += ": drag boxes over the mesh. Right-click to stop.";
+    if (tool != BindingTool::Pivot) text += ": drag boxes over the mesh. Right-click to stop.";
 
     ImDrawList *drawList = ImGui::GetForegroundDrawList();
     const ImGuiIO &io = ImGui::GetIO();

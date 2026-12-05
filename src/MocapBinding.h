@@ -19,6 +19,8 @@ enum class SourceAxis { Auto, PosX, NegX, PosY, NegY, PosZ, NegZ };
 enum class GroupMode {
     Move,    // moves with the joint
     Rotate,  // moves with the joint and turns with it about the group's centre
+    Aim,     // turns about its pivot to follow the direction from its start joint to its joint (for a
+             // hand: the whole arm's direction), and moves with the start joint
 };
 
 // Vertices that follow one joint.
@@ -26,6 +28,9 @@ struct BindingGroup {
     std::string joint;                  // joint name in the source skeleton
     GroupMode mode = GroupMode::Rotate;
     std::vector<int> vertices;          // solver vertex ids (ascending after an edit)
+    // used by aim groups:
+    std::string from;                   // the start joint; empty: two joints up from 'joint' (a hand's upper arm)
+    std::vector<int> pivot;             // it turns about the centre of these vertices; empty: about its own centre
 };
 
 // Which vertices follow which joint, which stay locked, and how the motion is mapped onto the mesh.
@@ -56,13 +61,16 @@ struct MocapBinding {
     void assign(int group, const std::vector<int>& ids);     // into this group, out of the others and the locked set
     void lock(const std::vector<int>& ids);                  // into the locked set, out of every group
     void release(const std::vector<int>& ids);               // free: out of the locked set and every group
+    void setPivot(int group, const std::vector<int>& ids);   // the vertices whose centre an aim group turns about
     void clear();                                            // nothing locked and no groups; the settings stay
 };
 
-// The automatic binding for a mesh that stands upright (+Y) and faces +Z: the bottom 10 % is locked,
-// and spheres around three tips follow joints: the highest point the head, the highest point of the
-// outer band on each side a hand (which hand goes where depends on the mapping). The head group
-// rotates with the head; the hand groups only move.
+// The automatic binding for a mesh that stands upright (+Y) and faces +Z, like the cactus: the bottom
+// 10 % is locked, and spheres around three tips follow joints: the highest point the head, the highest
+// point of the outer band on each side a hand (which hand goes where depends on the mapping). The
+// head group rotates with the head. A hand group aims with the arm, about the ring where its arm
+// leaves the trunk (the trunk is as wide as the locked base, plus 25 %); without such a ring it
+// only moves.
 MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& meshName, MocapMapping mapping);
 
 // The same joint on the other side of the body ("l_hand" <-> "r_hand", "LeftHand" <-> "RightHand");
@@ -77,5 +85,5 @@ const std::vector<std::string>& mocopiJointNames();
 
 const char* mappingName(MocapMapping mapping);  // "mirror", "anatomical"
 const char* axisName(SourceAxis axis);          // "auto", "+X", ...
-const char* groupModeName(GroupMode mode);      // "move", "rotate"
+const char* groupModeName(GroupMode mode);      // "move", "rotate", "aim"
 bool parseGroupMode(const std::string& word, GroupMode& mode);

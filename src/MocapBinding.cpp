@@ -16,6 +16,7 @@ namespace {
 const float kBaseBand = 0.10f;   // locked: the bottom 10 % of the height
 const float kSideBand = 0.15f;   // a hand tip is the highest point in the outer 15 % of the width
 const float kTipRadius = 0.10f;  // a group is the sphere of 10 % of the height around its tip
+const float kTrunkMargin = 1.25f;  // the trunk is taken as 25 % wider than the locked base (the cactus widens a little)
 
 std::string lowerCase(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -74,13 +75,18 @@ const char* axisName(SourceAxis axis) {
 }
 
 const char* groupModeName(GroupMode mode) {
-    return mode == GroupMode::Move ? "move" : "rotate";
+    switch (mode) {
+        case GroupMode::Move: return "move";
+        case GroupMode::Aim: return "aim";
+        default: return "rotate";
+    }
 }
 
 bool parseGroupMode(const std::string& word, GroupMode& mode) {
     const std::string w = lowerCase(word);
     if (w == "move") mode = GroupMode::Move;
     else if (w == "rotate") mode = GroupMode::Rotate;
+    else if (w == "aim") mode = GroupMode::Aim;
     else return false;
     return true;
 }
@@ -104,7 +110,8 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
     }
     out << "# ARAP Visualizer motion-capture binding\n"
            "# Vertex ids are solver ids: render vertices at the same position count once.\n"
-           "# group <joint> <move|rotate> <vertex ids>: the vertices follow that joint.\n"
+           "# group <joint> <move|rotate|aim> <vertex ids>: the vertices follow that joint.\n"
+           "# An aim group may be followed by 'from <joint>' (its start joint) and 'pivot <vertex ids>'.\n"
         << "version 1\n"
         << "mesh " << mesh << "\n"
         << "vertices " << vertexCount << "\n"
@@ -121,6 +128,12 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
         out << "group " << group.joint << ' ' << groupModeName(group.mode);
         writeIds(out, group.vertices);
         out << "\n";
+        if (!group.from.empty()) out << "from " << group.from << "\n";
+        if (!group.pivot.empty()) {
+            out << "pivot";
+            writeIds(out, group.pivot);
+            out << "\n";
+        }
     }
     out.flush();
     if (!out) {
@@ -157,16 +170,21 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             while (!b.mesh.empty() && std::isspace(static_cast<unsigned char>(b.mesh.back()))) b.mesh.pop_back();
             continue;
         }
-        if (key == "locked" || key == "group") {
+        if ((key == "from" || key == "pivot") && b.groups.empty())
+            return fail("'" + key + "' belongs to a group: put it after a 'group' line");
+        if (key == "locked" || key == "group" || key == "pivot") {
             std::vector<int>* ids = &b.locked;
             if (key == "group") {
                 BindingGroup group;
                 std::string mode;
-                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <move|rotate> <vertex ids>'");
+                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <move|rotate|aim> <vertex ids>'");
                 if (!parseGroupMode(mode, group.mode))
-                    return fail("expected 'move' or 'rotate' after the joint name, found '" + mode + "'");
+                    return fail("expected 'move', 'rotate' or 'aim' after the joint name, found '" + mode + "'");
                 b.groups.push_back(std::move(group));
                 ids = &b.groups.back().vertices;
+            } else if (key == "pivot") {
+                ids = &b.groups.back().pivot;
+                ids->clear();
             }
             while (words >> word) {
                 int id = 0;
@@ -198,6 +216,8 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             if (!parseFloat(word, b.scale) || !(b.scale > 0.0f)) return fail("expected a positive scale, found '" + word + "'");
         } else if (key == "root") {
             b.root = word;
+        } else if (key == "from") {
+            b.groups.back().from = word;
         } else {
             return fail("unknown keyword '" + key + "'");
         }
@@ -238,6 +258,8 @@ bool MocapBinding::validate(int solverVertexCount, std::string& error) const {
             }
             owner[id] = g;
         }
+        for (int id : groups[g].pivot)
+            if (id >= solverVertexCount) return outOfRange(id);
     }
     return true;
 }
@@ -304,6 +326,11 @@ void MocapBinding::release(const std::vector<int>& ids) {
     for (BindingGroup& g : groups) removeIds(g.vertices, clean);
 }
 
+void MocapBinding::setPivot(int group, const std::vector<int>& ids) {
+    if (group < 0 || group >= static_cast<int>(groups.size())) return;
+    groups[group].pivot = cleanIds(ids, vertexCount);
+}
+
 void MocapBinding::clear() {
     locked.clear();
     groups.clear();
@@ -342,19 +369,21 @@ MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& me
         return best;
     };
     const bool mirror = mapping == MocapMapping::Mirror;
-    struct Tip { int vertex; const char* joint; GroupMode mode; };
+    struct Tip { int vertex; const char* joint; bool hand; };
     const Tip tips[] = {
-        { highest([](const Vector&) { return true; }), "head", GroupMode::Rotate },
+        { highest([](const Vector&) { return true; }), "head", false },
         // -X is the left of the screen: the player's left hand in a mirror, their right hand otherwise
-        { highest([&](const Vector& p) { return p.X <= lo.X + kSideBand * width; }), mirror ? "l_hand" : "r_hand", GroupMode::Move },
-        { highest([&](const Vector& p) { return p.X >= hi.X - kSideBand * width; }), mirror ? "r_hand" : "l_hand", GroupMode::Move },
+        { highest([&](const Vector& p) { return p.X <= lo.X + kSideBand * width; }), mirror ? "l_hand" : "r_hand", true },
+        { highest([&](const Vector& p) { return p.X >= hi.X - kSideBand * width; }), mirror ? "r_hand" : "l_hand", true },
     };
 
     std::vector<int> tipOfGroup;
+    std::vector<char> handGroup;
     for (const Tip& tip : tips) {
         if (tip.vertex < 0 || std::find(tipOfGroup.begin(), tipOfGroup.end(), tip.vertex) != tipOfGroup.end()) continue;
-        b.groups.push_back({ tip.joint, tip.mode, {} });
+        b.groups.push_back({ tip.joint, tip.hand ? GroupMode::Move : GroupMode::Rotate, {} });
         tipOfGroup.push_back(tip.vertex);
+        handGroup.push_back(tip.hand ? 1 : 0);
     }
     // every free vertex within the radius joins the group of the nearest tip
     const float radius = kTipRadius * height;
@@ -370,6 +399,53 @@ MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& me
             }
         }
         if (nearest >= 0) b.groups[nearest].vertices.push_back(m);
+    }
+
+    // A hand group aims with the arm, about the ring where its arm leaves the trunk: starting at the
+    // tip, flood the arm through the vertices outside the trunk on that side; the ring is the arm's
+    // vertices next to the trunk. The trunk is the locked base's width plus a margin.
+    if (b.locked.empty()) return b;
+    float baseMin = rest[b.locked.front()].X, baseMax = baseMin;
+    for (int m : b.locked) {
+        baseMin = std::min(baseMin, rest[m].X);
+        baseMax = std::max(baseMax, rest[m].X);
+    }
+    const float trunkCentre = 0.5f * (baseMin + baseMax);
+    const float trunkHalfWidth = kTrunkMargin * 0.5f * (baseMax - baseMin);
+    std::vector<std::vector<int>> neighbours(n);
+    for (int t = 0; t < model.getTriangleCount(); ++t) {
+        const DeformableModel::Triangle tri = model.getTriangle(t);
+        const int corner[3] = { tri.x, tri.y, tri.z };
+        for (int k = 0; k < 3; ++k) {
+            neighbours[corner[k]].push_back(corner[(k + 1) % 3]);
+            neighbours[corner[(k + 1) % 3]].push_back(corner[k]);
+        }
+    }
+    for (int g = 0; g < static_cast<int>(b.groups.size()); ++g) {
+        if (!handGroup[g]) continue;
+        const float side = rest[tipOfGroup[g]].X < trunkCentre ? -1.0f : 1.0f;
+        auto outside = [&](int m) { return side * (rest[m].X - trunkCentre) > trunkHalfWidth; };
+        std::vector<char> inArm(n, 0);
+        std::vector<int> queue;
+        for (int m : b.groups[g].vertices)
+            if (outside(m)) {
+                inArm[m] = 1;
+                queue.push_back(m);
+            }
+        for (std::size_t q = 0; q < queue.size(); ++q)
+            for (int next : neighbours[queue[q]])
+                if (!inArm[next] && outside(next)) {
+                    inArm[next] = 1;
+                    queue.push_back(next);
+                }
+        std::vector<int> ring;
+        for (int m : queue)
+            if (std::any_of(neighbours[m].begin(), neighbours[m].end(), [&](int next) { return !outside(next); }))
+                ring.push_back(m);
+        if (ring.empty()) continue;  // the arm does not reach the trunk: the group only moves
+        std::sort(ring.begin(), ring.end());
+        b.groups[g].mode = GroupMode::Aim;
+        b.groups[g].pivot = std::move(ring);
     }
     return b;
 }

@@ -19,8 +19,14 @@ class DeformableModel;
 // Positions are measured relative to the root joint and, with ignoreTurns, in the body's own frame
 // (the body's turn about the up axis removed). For a group bound to joint j, per frame:
 //   d  = s * C * (p_j - p0_j)              p0 = the same joint in the reference pose
-//   dR = C * (R_j * R0_j^T) * C^T          only for groups that rotate
-//   target(v) = c + dR * (v0 - c) + d      c = rest centroid of the group, v0 = rest position
+//   move:   target(v) = v0 + d             v0 = rest position
+//   rotate: target(v) = c + dR * (v0 - c) + d,  dR = C * (R_j * R0_j^T) * C^T, c = rest centroid of the group
+//   aim:    target(v) = P + d_a + A * (v0 - P): the group turns about its pivot P so that its rest
+//           direction (P to the group's centre) points along the limb, u = C * (p_j - p_a), and moves with
+//           the limb's start joint a (by default two joints up from j): d_a = s * C * (p_a - p0_a).
+//           A = turn(n -> u) * turn(rest direction -> n), each the shortest turn, through the limb's
+//           sideways direction n (a T-pose arm), so A only flips when the limb points into the body.
+//           P is the rest centre of the group's pivot vertices (or of the group).
 // C turns the source's axes into the mesh's (Y up, facing +Z, the mesh's own left at +X) and mirrors
 // left and right for the mirror mapping. s fits the skeleton's bind pose into the mesh's bounding box
 // (the smaller of the height and width ratios), times the binding's scale.
@@ -53,7 +59,7 @@ public:
     bool bindingEdited() const { return m_BindingEdited; }
 
     // Settings; each keeps the reference pose.
-    void setMapping(MocapMapping mapping);  // also moves the hands' groups to the other side's joints
+    void setMapping(MocapMapping mapping);  // also moves the groups to the other side's joints (and start joints)
     void setIgnoreTurns(bool ignore);
     void setScale(float multiplier);
     void calibrate();  // the pose shown now becomes the reference pose
@@ -65,6 +71,10 @@ public:
     void removeGroup(int group);
     void setGroupJoint(int group, const std::string& joint);
     void setGroupMode(int group, GroupMode mode);
+    void setGroupFrom(int group, const std::string& joint);                // an aim group's start joint; "" = automatic
+    void setGroupPivot(int group, const std::vector<int>& renderIds);     // the vertices an aim group turns about
+    // The start joint an aim group uses (resolved against the clip; "" without a clip).
+    std::string fromJointName(int group) const;
     void assignVertices(int group, const std::vector<int>& renderIds);  // out of the locked set and other groups
     void lockVertices(const std::vector<int>& renderIds);                // out of every group
     void releaseVertices(const std::vector<int>& renderIds);             // out of the locked set and every group
@@ -96,6 +106,8 @@ public:
     // Render vertex ids of each binding group and of the locked set (for drawing them), also without a clip.
     const std::vector<std::vector<int>>& groupRawIndices() const { return m_GroupRaw; }
     const std::vector<int>& lockedRawIndices() const { return m_LockedRaw; }
+    // The rest-pose pivot of each group (meaningful for aim groups; the group's centre if it has no pivot).
+    const std::vector<Vector>& groupPivots() const { return m_GroupPivots; }
     // Bones of the last driven pose in mesh coordinates, beside the mesh: pairs of end points.
     void skeletonSegments(std::vector<Vector>& endpoints) const;
 
@@ -103,9 +115,14 @@ private:
     struct DrivenGroup {
         int joint = -1;
         GroupMode mode = GroupMode::Rotate;
-        Eigen::Vector3f pivot = Eigen::Vector3f::Zero();
+        Eigen::Vector3f pivot = Eigen::Vector3f::Zero();  // rotate: the rest centre; aim: the pivot
         std::vector<Eigen::Vector3f> rest;  // rest positions of its vertices
+        // aim only
+        int from = -1;                                         // the start joint
+        Eigen::Vector3f sideways = Eigen::Vector3f::UnitX();   // n: the limb's neutral direction (mesh axes)
+        Eigen::Matrix3f toSideways = Eigen::Matrix3f::Identity();  // turns the rest direction to n
     };
+    int fromJoint(const BindingGroup& group, int joint) const;  // an aim group's start joint in the clip
 
     void prepare();           // joints, axes, scale and groups for the current clip, model and binding
     void applyConstraints();  // the binding's locked set on the active model, rest pose
@@ -138,6 +155,7 @@ private:
     std::vector<DrivenGroup> m_Groups;
     std::vector<std::vector<int>> m_GroupRaw;
     std::vector<int> m_LockedRaw;
+    std::vector<Vector> m_GroupPivots;
     std::vector<int> m_Handles;    // solver ids of all driven vertices, group after group
     std::vector<Vector> m_Targets;
     int m_Root = 0;

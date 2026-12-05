@@ -133,7 +133,10 @@ std::string MocapDriver::defaultBindingPath() const {
 void MocapDriver::setMapping(MocapMapping mapping) {
     if (mapping == m_Binding.mapping) return;
     m_Binding.mapping = mapping;
-    for (BindingGroup& group : m_Binding.groups) group.joint = otherSideJoint(group.joint);
+    for (BindingGroup& group : m_Binding.groups) {
+        group.joint = otherSideJoint(group.joint);
+        if (!group.from.empty()) group.from = otherSideJoint(group.from);
+    }
     bindingChanged(false);
 }
 
@@ -195,6 +198,36 @@ void MocapDriver::setGroupMode(int group, GroupMode mode) {
     if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
     m_Binding.groups[group].mode = mode;
     bindingChanged(false);
+}
+
+void MocapDriver::setGroupFrom(int group, const std::string& joint) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
+    m_Binding.groups[group].from = joint;
+    bindingChanged(false);
+}
+
+void MocapDriver::setGroupPivot(int group, const std::vector<int>& renderIds) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return;
+    m_Binding.setPivot(group, toSolverIds(renderIds));
+    bindingChanged(false);
+}
+
+int MocapDriver::fromJoint(const BindingGroup& group, int joint) const {
+    const Skeleton& skeleton = m_Clip->skeleton();
+    if (!group.from.empty()) {
+        const int from = findJoint(skeleton, group.from);
+        if (from >= 0) return from;
+    }
+    // two joints up: a hand's upper arm (mocopi: l_hand -> l_low_arm -> l_up_arm), a foot's upper leg
+    int from = skeleton.parents[joint];
+    if (from >= 0 && skeleton.parents[from] >= 0) from = skeleton.parents[from];
+    return from >= 0 ? from : m_Root;
+}
+
+std::string MocapDriver::fromJointName(int group) const {
+    if (!hasClip() || group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return "";
+    const int joint = findJoint(m_Clip->skeleton(), m_Binding.groups[group].joint);
+    return joint < 0 ? "" : m_Clip->skeleton().names[fromJoint(m_Binding.groups[group], joint)];
 }
 
 void MocapDriver::assignVertices(int group, const std::vector<int>& renderIds) {
@@ -304,6 +337,15 @@ void MocapDriver::computeTargets(const Pose& pose) {
             const Eigen::Matrix3f dR =
                 m_C * (m_BodyRotations[group.joint] * m_RefRotations[group.joint].transpose()) * m_C.transpose();
             for (const Eigen::Vector3f& v : group.rest) m_Targets[k++] = toVector(group.pivot + dR * (v - group.pivot) + d);
+        } else if (group.mode == GroupMode::Aim) {
+            // point the group along the limb (start joint -> joint), turning through the sideways direction
+            const Eigen::Vector3f limb = m_C * (m_BodyPositions[group.joint] - m_BodyPositions[group.from]);
+            const Eigen::Vector3f along = limb.norm() > 1e-6f ? Eigen::Vector3f(limb.normalized()) : group.sideways;
+            const Eigen::Matrix3f turn =
+                Eigen::Quaternionf::FromTwoVectors(group.sideways, along).toRotationMatrix() * group.toSideways;
+            const Eigen::Vector3f shift = s * (m_C * (m_BodyPositions[group.from] - m_RefPositions[group.from]));
+            for (const Eigen::Vector3f& v : group.rest)
+                m_Targets[k++] = toVector(group.pivot + shift + turn * (v - group.pivot));
         } else {
             for (const Eigen::Vector3f& v : group.rest) m_Targets[k++] = toVector(v + d);
         }
@@ -342,6 +384,7 @@ void MocapDriver::prepare() {
     m_Groups.clear();
     m_GroupRaw.clear();
     m_LockedRaw.clear();
+    m_GroupPivots.clear();
     m_Handles.clear();
     m_Targets.clear();
     m_Warnings.clear();
@@ -361,6 +404,12 @@ void MocapDriver::prepare() {
     for (int m : m_Binding.locked) m_LockedRaw.push_back(m_Model->toRaw(m));
     const std::vector<Vector>& rest = m_Model->restPositions();
     if (rest.empty()) return;
+    for (const BindingGroup& group : m_Binding.groups) {  // the pivot vertices' centre, or the group's
+        const std::vector<int>& ids = group.pivot.empty() ? group.vertices : group.pivot;
+        Vector centre(0, 0, 0);
+        for (int m : ids) centre += rest[m];
+        m_GroupPivots.push_back(ids.empty() ? centre : centre * (1.0f / static_cast<float>(ids.size())));
+    }
     Eigen::Vector3f lo = rest[0].toEigenVector(), hi = lo;
     for (const Vector& v : rest) {
         lo = lo.cwiseMin(v.toEigenVector());
@@ -410,7 +459,13 @@ void MocapDriver::prepare() {
     m_DisplayAnchor = Eigen::Vector3f(hi.x() + 0.15f * meshWidth + 0.5f * s * skeletonWidth, lo.y() + s * rootHeight,
                                       0.5f * (lo.z() + hi.z()));
 
-    for (const BindingGroup& group : m_Binding.groups) {
+    if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) m_Clip->computePose(0, m_ReferencePose);
+    Eigen::Matrix3f referenceHeading = Eigen::Matrix3f::Identity();
+    toBodyFrame(m_ReferencePose, referenceHeading, m_RefPositions, m_RefRotations);
+    m_Heading = referenceHeading;
+
+    for (int g = 0; g < static_cast<int>(m_Binding.groups.size()); ++g) {
+        const BindingGroup& group = m_Binding.groups[g];
         if (group.vertices.empty()) continue;
         const int joint = findJoint(skeleton, group.joint);
         if (joint < 0) {
@@ -426,15 +481,29 @@ void MocapDriver::prepare() {
             m_Handles.push_back(m);
         }
         driven.pivot /= static_cast<float>(driven.rest.size());
+        if (group.mode == GroupMode::Aim) {
+            const Eigen::Vector3f centre = driven.pivot;
+            driven.pivot = m_GroupPivots[g].toEigenVector();
+            driven.from = fromJoint(group, joint);
+            if (!group.from.empty() && findJoint(skeleton, group.from) < 0)
+                m_Warnings.push_back("The clip has no joint '" + group.from + "'; the group of " + group.joint +
+                                     " aims from " + skeleton.names[driven.from] + ".");
+            // n: the start joint's sideways offset from the root in the reference pose (a shoulder's, so
+            // n is where a T-pose arm points); for a limb on the body's middle line, the limb's own direction
+            const Eigen::Vector3f limb = m_C * (m_RefPositions[joint] - m_RefPositions[driven.from]);
+            Eigen::Vector3f sideways = m_C * m_RefPositions[driven.from];
+            sideways.y() = 0.0f;  // the mesh's up axis
+            if (sideways.norm() > 0.1f * limb.norm() && sideways.norm() > 1e-6f) driven.sideways = sideways.normalized();
+            else if (limb.norm() > 1e-6f) driven.sideways = limb.normalized();
+            const Eigen::Vector3f restDirection = centre - driven.pivot;
+            driven.toSideways = restDirection.norm() > 1e-6f
+                                    ? Eigen::Quaternionf::FromTwoVectors(restDirection, driven.sideways).toRotationMatrix()
+                                    : Eigen::Matrix3f::Identity();
+        }
         m_Groups.push_back(std::move(driven));
     }
     m_Targets.resize(m_Handles.size());
     if (m_Groups.empty()) m_Warnings.push_back("No group follows a joint of this clip.");
-
-    if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) m_Clip->computePose(0, m_ReferencePose);
-    Eigen::Matrix3f referenceHeading = Eigen::Matrix3f::Identity();
-    toBodyFrame(m_ReferencePose, referenceHeading, m_RefPositions, m_RefRotations);
-    m_Heading = referenceHeading;
     m_Ready = !m_Groups.empty();
 }
 
