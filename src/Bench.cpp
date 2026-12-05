@@ -10,8 +10,6 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
-#include <streambuf>
-#include <system_error>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -219,38 +217,13 @@ Tracking runTracking(DeformableModel& model, const Scenario& s, const std::vecto
 }
 
 // The models print their sizes when they are built; keep that out of the tables.
-class QuietCout {
-public:
-    QuietCout() : m_Old(std::cout.rdbuf(nullptr)) {}
-    ~QuietCout() {
-        std::cout.rdbuf(m_Old);
-        std::cout.clear();
-    }
-    QuietCout(const QuietCout&) = delete;
-    QuietCout& operator=(const QuietCout&) = delete;
-
-private:
-    std::streambuf* m_Old;
-};
-
-std::unique_ptr<DeformableModel> createQuietly(const std::string& variant, const std::string& path) {
-    QuietCout quiet;
-    return CreateModel(variant, path.c_str());
-}
-
-std::string resolveMesh(const std::string& name) {
-    std::error_code ec;
-    if (std::filesystem::is_regular_file(utf8ToPath(name), ec)) return name;
-    return assetPath(name);
-}
-
 void benchMesh(const std::string& path, const std::vector<std::string>& variants, int frames) {
     const std::string name = pathToUtf8(utf8ToPath(path).filename());
 
     // libigl is the reference for the comparison of the converged poses, so it always runs.
     std::unique_ptr<DeformableModel> libigl;
     try {
-        libigl = createQuietly("arap", path);
+        libigl = CreateModelQuietly("arap", path);
     } catch (const std::exception&) {
         std::printf("\n== %s: cannot load the mesh\n", name.c_str());
         return;
@@ -283,7 +256,7 @@ void benchMesh(const std::string& path, const std::vector<std::string>& variants
         std::unique_ptr<DeformableModel> own;
         Reference ownRef;
         if (variant != "arap") {
-            own = createQuietly(variant, path);
+            own = CreateModelQuietly(variant, path);
             own->setVerticesLocked(s.lockedRaw);
             ownRef = runReference(*own, s, targets);
             model = own.get();
@@ -319,7 +292,7 @@ void runBenchmark(const BenchOptions& options) {
     std::vector<std::string> variants = options.variants;
     if (variants.empty()) variants = { "eigen", "sr", "ae", "arap" };
     std::vector<std::string> meshes;
-    for (const std::string& m : options.meshes) meshes.push_back(resolveMesh(m));
+    for (const std::string& m : options.meshes) meshes.push_back(ResolveMeshPath(m));
     if (meshes.empty()) meshes.push_back(assetPath("cactus.obj"));
     const int frames = std::max(2, options.frames);
 

@@ -10,6 +10,7 @@
 #include "Bench.h"
 #include "Metrics.h"
 #include "ModelFactory.h"
+#include "Playback.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/ConstantShader.h"
@@ -235,22 +236,46 @@ int main(int argc, char** argv) {
     bool typeGiven = false;
     bool isEvalMode = false;
     bool isBenchMode = false;
+    bool isPlayMode = false;
     EvalOptions evalOptions;
     BenchOptions benchOptions;
+    PlaybackOptions playOptions;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--eval") {
             isEvalMode = true;
         } else if (arg == "--bench") {
             isBenchMode = true;
+        } else if (arg == "--play" && i + 1 < argc) {
+            isPlayMode = true;
+            playOptions.clip = argv[++i];
         } else if (arg == "--frames" && i + 1 < argc) {
-            benchOptions.frames = std::max(2, std::atoi(argv[++i]));
+            const int frames = std::atoi(argv[++i]);
+            benchOptions.frames = std::max(2, frames);
+            playOptions.frames = std::max(1, frames);
+        } else if (arg == "--csv" && i + 1 < argc) {
+            playOptions.csvPath = argv[++i];
+        } else if (arg == "--binding" && i + 1 < argc) {
+            playOptions.bindingPath = argv[++i];
+        } else if (arg == "--save-binding" && i + 1 < argc) {
+            playOptions.saveBindingPath = argv[++i];
+        } else if (arg == "--mapping" && i + 1 < argc) {
+            playOptions.mapping = argv[++i];
+            if (playOptions.mapping != "mirror" && playOptions.mapping != "anatomical") {
+                std::cerr << "--mapping must be mirror or anatomical" << std::endl;
+                return 1;
+            }
+        } else if (arg == "--scale" && i + 1 < argc) {
+            playOptions.scale = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--follow-turns") {
+            playOptions.followTurns = true;
         } else if (arg.size() > 4 && arg.compare(arg.size() - 4, 4, ".obj") == 0) {
             benchOptions.meshes.push_back(arg);
         } else if (arg == "--no-gt") {
             evalOptions.compareGT = false;
         } else if (arg == "--iters" && i + 1 < argc) {
             evalOptions.iterations = std::max(1, std::atoi(argv[++i]));
+            playOptions.iterations = evalOptions.iterations;
         } else if (arg == "--repeats" && i + 1 < argc) {
             evalOptions.repeats = std::max(1, std::atoi(argv[++i]));
         } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
@@ -260,9 +285,16 @@ int main(int argc, char** argv) {
             std::cerr << "Ignoring unknown argument: " << arg << std::endl;
         }
     }
-    if (typeGiven) benchOptions.variants = { selectedType };  // --bench runs all four unless one is named
-    if (!isBenchMode && !benchOptions.meshes.empty())
-        std::cerr << "Ignoring the mesh arguments: they are only used with --bench" << std::endl;
+    if (typeGiven) {  // --bench and --play run all four variants unless one is named
+        benchOptions.variants = { selectedType };
+        playOptions.variants = { selectedType };
+    }
+    if (isPlayMode && !benchOptions.meshes.empty()) {
+        playOptions.mesh = benchOptions.meshes.front();
+        if (benchOptions.meshes.size() > 1) std::cerr << "--play uses one mesh: " << playOptions.mesh << std::endl;
+    } else if (!isBenchMode && !benchOptions.meshes.empty()) {
+        std::cerr << "Ignoring the mesh arguments: they are only used with --bench and --play" << std::endl;
+    }
 
     // create window
     if (!glfwInit()) {
@@ -271,9 +303,10 @@ int main(int argc, char** argv) {
     }
 
     glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
-    // The evaluation and the benchmark only need an OpenGL context (the models own GPU buffers),
-    // not a visible window.
-    if (isEvalMode || isBenchMode) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    // The evaluation, the benchmark and the playback only need an OpenGL context (the models own GPU
+    // buffers), not a visible window.
+    const bool headless = isEvalMode || isBenchMode || isPlayMode;
+    if (headless) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
     if (window == NULL) {
@@ -287,11 +320,13 @@ int main(int argc, char** argv) {
     glewExperimental = GL_TRUE;
     glewInit();
 
-    if (isEvalMode || isBenchMode) {
+    if (headless) {
+        int exitCode = 0;
         if (isEvalMode) runEvaluation(selectedType, evalOptions);
         if (isBenchMode) runBenchmark(benchOptions);
+        if (isPlayMode) exitCode = runPlayback(playOptions);
         glfwTerminate();
-        return 0;
+        return exitCode;
     }
 
     Application App(window, selectedType);

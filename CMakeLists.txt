@@ -41,6 +41,7 @@ set(ARAP_SOURCES
     src/MocapDriver.cpp
     src/Model.cpp
     src/ModelFactory.cpp
+    src/Playback.cpp
     src/Pose.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
@@ -77,6 +78,7 @@ set(ARAP_HEADERS
     src/MocapDriver.h
     src/Model.h
     src/ModelFactory.h
+    src/Playback.h
     src/Pose.h
     src/RGBImage.h
     src/Ray.h
