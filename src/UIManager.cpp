@@ -2,7 +2,10 @@
 #include "UIManager.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <filesystem>
+#include <system_error>
 
 #include "Texture.h"
 #include "AssetPath.h"
@@ -41,6 +44,17 @@ void UIManager::scanAssetDirectory() {
             g_ObjFiles.push_back(pathToUtf8(entry.path().filename()));
         }
     }
+
+    // Motion clips are listed from assets/mocap/ if that folder exists (mocopi writes ".BVH").
+    m_BvhFiles.clear();
+    std::error_code ec;
+    for (const auto &entry: std::filesystem::directory_iterator(utf8ToPath(assetPath("mocap")), ec)) {
+        std::string extension = pathToUtf8(entry.path().extension());
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (entry.is_regular_file(ec) && extension == ".bvh") m_BvhFiles.push_back(pathToUtf8(entry.path().filename()));
+    }
+    std::sort(m_BvhFiles.begin(), m_BvhFiles.end());
 }
 
 void UIManager::showModelSelection() {
@@ -160,6 +174,7 @@ void UIManager::showShadingMenu() {
 void UIManager::showVertexMarkingMenu() {
     firstRunLayout(215);
     ImGui::Begin("Mark Vertex Actions");
+    ImGui::BeginDisabled(application->mocap().active());  // the binding owns the constraints then
 
     if (ImGui::Button("Movable")) {
         application->setVertexSelectionMode(MOVABLE);
@@ -173,6 +188,7 @@ void UIManager::showVertexMarkingMenu() {
         application->setVertexSelectionMode(DESELECT);
     }
 
+    ImGui::EndDisabled();
     ImGui::End();
 }
 
@@ -188,6 +204,151 @@ void UIManager::showHUD(float dtime) {
     showShadingMenu();
     showVertexMarkingMenu();
     showModelSelection();
+    showMocapWindow();
+}
+
+void UIManager::showMocapWindow() {
+    ImGui::SetNextWindowPos(ImVec2(10, 300), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(340, 0), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Motion capture");
+    MocapDriver &mocap = application->mocap();
+    auto report = [this](const std::string &message, bool isError) {
+        m_MocapMessage = message;
+        m_MocapMessageIsError = isError;
+    };
+    auto loadClip = [&](const std::string &path) {
+        std::string error;
+        const bool wasActive = mocap.active();
+        if (!mocap.loadClip(path, error)) {
+            report("Cannot read " + pathToUtf8(utf8ToPath(path).filename()) + ": " + error, true);
+            return;
+        }
+        std::snprintf(m_ClipPath, sizeof m_ClipPath, "%s", path.c_str());
+        report("Loaded " + pathToUtf8(utf8ToPath(path).filename()), false);
+        if (!wasActive && mocap.ready()) application->setMocapActive(true);
+    };
+
+    // ---- clip
+    ImGui::SeparatorText("Clip");
+    if (mocap.hasClip()) {
+        const BvhClip &clip = *mocap.clip();
+        ImGui::TextWrapped("%s: %d joints, %d frames at %.0f fps (%.1f s)",
+                           pathToUtf8(utf8ToPath(mocap.clipPath()).filename()).c_str(), clip.skeleton().size(),
+                           clip.frameCount(), 1.0 / clip.frameTime(), clip.duration());
+    } else {
+        ImGui::TextDisabled("No clip loaded");
+    }
+    if (!m_BvhFiles.empty() && ImGui::BeginCombo("assets/mocap", "Choose a clip")) {
+        for (const std::string &file: m_BvhFiles)
+            if (ImGui::Selectable(file.c_str())) loadClip(assetPath("mocap/" + file));
+        ImGui::EndCombo();
+    }
+    ImGui::SetNextItemWidth(-60);
+    ImGui::InputTextWithHint("##clip", "path to a .bvh file", m_ClipPath, sizeof m_ClipPath);
+    ImGui::SameLine();
+    if (ImGui::Button("Load##clip") && m_ClipPath[0] != '\0') loadClip(m_ClipPath);
+
+    bool active = mocap.active();
+    ImGui::BeginDisabled(!active && !mocap.ready());
+    if (ImGui::Checkbox("Drive the mesh", &active)) application->setMocapActive(active);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("The binding's vertex groups follow the clip; the gizmo and the box selection are off.");
+
+    // ---- player
+    if (mocap.hasClip()) {
+        BvhPlayer &player = mocap.player();
+        const BvhClip &clip = *mocap.clip();
+        if (ImGui::Button(player.playing() ? "Pause" : "Play", ImVec2(60, 0))) {
+            if (player.playing()) player.pause();
+            else player.play();
+        }
+        ImGui::SameLine();
+        bool loop = player.loop();
+        if (ImGui::Checkbox("Loop", &loop)) player.setLoop(loop);
+        ImGui::SameLine();
+        ImGui::Text("%.1f / %.1f s", player.time(), clip.duration());
+        int frame = std::max(player.frame(), 0);
+        if (ImGui::SliderInt("Frame", &frame, 0, clip.frameCount() - 1)) player.seek(frame);
+        if (ImGui::Button("Calibrate")) mocap.calibrate();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Use the pose shown now as the reference pose: in that pose the mesh has its rest shape.\n"
+                              "Loading a clip uses its first frame.");
+    }
+
+    // ---- solver
+    ImGui::SeparatorText("Solver");
+    int iterations = mocap.iterationsPerFrame();
+    if (ImGui::SliderInt("Iterations / frame", &iterations, 1, 50)) mocap.setIterationsPerFrame(iterations);
+    if (mocap.active() && application->model()) {
+        const DeformableModel::SolveStats &stats = application->model()->lastSolveStats();
+        ImGui::Text("Last solve: %.2f ms", stats.setupMs + stats.iterateMs);
+    }
+
+    // ---- mapping
+    const MocapBinding &binding = mocap.binding();
+    ImGui::SeparatorText("Mapping");
+    int mapping = binding.mapping == MocapMapping::Mirror ? 0 : 1;
+    bool mappingChanged = ImGui::RadioButton("Mirror", &mapping, 0);
+    ImGui::SameLine();
+    mappingChanged |= ImGui::RadioButton("Anatomical", &mapping, 1);
+    if (mappingChanged) mocap.setMapping(mapping == 0 ? MocapMapping::Mirror : MocapMapping::Anatomical);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Mirror: your left hand moves the part on the left of the screen.\n"
+                          "Anatomical: it moves the mesh's own left side, on the right of the screen.");
+    bool ignoreTurns = binding.ignoreTurns;
+    if (ImGui::Checkbox("Ignore body turns", &ignoreTurns)) mocap.setIgnoreTurns(ignoreTurns);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Measure the motion in the body's own frame, so turning around does not swing the mesh.");
+    float scale = binding.scale;
+    if (ImGui::SliderFloat("Scale", &scale, 0.1f, 3.0f, "%.2f")) mocap.setScale(scale);
+    if (mocap.hasClip()) {
+        ImGui::TextDisabled("Motion scale %.4f", mocap.motionScale());
+        ImGui::TextDisabled("%s", mocap.axesDescription().c_str());
+    }
+
+    // ---- binding
+    ImGui::SeparatorText("Binding");
+    ImGui::Text("Locked: %zu vertices", binding.locked.size());
+    for (int g = 0; g < static_cast<int>(binding.groups.size()); ++g) {
+        const BindingGroup &group = binding.groups[g];
+        const Color c = Application::groupColor(g);
+        ImGui::PushID(g);
+        ImGui::ColorButton("##colour", ImVec4(c.R, c.G, c.B, 1.0f), ImGuiColorEditFlags_NoTooltip, ImVec2(14, 14));
+        ImGui::SameLine();
+        ImGui::Text("%s: %zu vertices", group.joint.c_str(), group.vertices.size());
+        ImGui::SameLine(250);
+        bool rotate = group.rotate;
+        if (ImGui::Checkbox("rotate", &rotate)) mocap.setGroupRotates(g, rotate);
+        ImGui::PopID();
+    }
+    if (ImGui::Button("Automatic")) {
+        mocap.useAutoBinding();
+        report("Automatic binding", false);
+    }
+    if (m_BindingPath[0] == '\0') std::snprintf(m_BindingPath, sizeof m_BindingPath, "%s", mocap.defaultBindingPath().c_str());
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputText("##binding", m_BindingPath, sizeof m_BindingPath);
+    if (ImGui::Button("Save")) {
+        std::string error;
+        if (mocap.saveBinding(m_BindingPath, error)) report("Saved the binding", false);
+        else report("Cannot save the binding: " + error, true);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Load##binding")) {
+        std::string error;
+        if (mocap.loadBinding(m_BindingPath, error)) report("Loaded the binding", false);
+        else report("Cannot load the binding: " + error, true);
+    }
+    ImGui::Checkbox("Show skeleton", &application->showSkeleton);
+    ImGui::SameLine();
+    ImGui::Checkbox("Show groups", &application->showGroups);
+
+    for (const std::string &warning: mocap.warnings()) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", warning.c_str());
+    if (!m_MocapMessage.empty())
+        ImGui::TextColored(m_MocapMessageIsError ? ImVec4(1.0f, 0.35f, 0.35f, 1.0f) : ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "%s",
+                           m_MocapMessage.c_str());
+    ImGui::End();
 }
 
 void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode) {

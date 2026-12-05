@@ -25,6 +25,8 @@ public:
 
     void showVertexMarkingMenu();
 
+    void showMocapWindow();
+
     void showHUD(float dtime);
 
     void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
@@ -41,6 +43,11 @@ protected:
     ImTextureID showWireframeIconID;
 
     std::vector<std::string> g_ObjFiles;
+    std::vector<std::string> m_BvhFiles;   // .bvh files in assets/mocap/
+    char m_ClipPath[1024] = "";
+    char m_BindingPath[1024] = "";
+    std::string m_MocapMessage;            // result of the last load or save
+    bool m_MocapMessageIsError = false;
     float time = 0;
     int ticks = 0;
     float avgFPS = 0;

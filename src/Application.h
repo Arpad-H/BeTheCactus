@@ -15,6 +15,7 @@
 #include "SharedEnums.h"
 #include "TransformGizmo.h"
 #include "DeformableModel.h"
+#include "MocapDriver.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
@@ -62,6 +63,16 @@ public:
     void onWindowResize();
 
     DeformableModel * loadModel(const std::string & string);
+    DeformableModel* model() { return Models.empty() ? nullptr : Models.front(); }
+
+    // Motion capture: while it drives the mesh, the gizmo and the box selection are off.
+    MocapDriver& mocap() { return m_Mocap; }
+    void setMocapActive(bool on);
+    // Loads a clip, drives the mesh with it and starts playing (the --bvh option).
+    bool startMocap(const std::string& clipPath, std::string& error);
+    bool showSkeleton = true;  // draw the clip's skeleton beside the mesh
+    bool showGroups = true;    // draw the binding's groups in their colours
+    static Color groupColor(int group);
 
 protected:
     TransformGizmo gizmo;
@@ -97,6 +108,9 @@ protected:
 private:
     std::string m_modelType;
     void performBoxSelection();
+    void drawMocap();
+
+    MocapDriver m_Mocap;
 
     ARAP_Model arapModel = STANDARD;
     std::string objectPath = assetPath("cactus.obj");

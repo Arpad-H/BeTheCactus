@@ -240,6 +240,7 @@ int main(int argc, char** argv) {
     EvalOptions evalOptions;
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
+    std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip
     const std::vector<std::string> args = utf8Arguments(argc, argv);
     for (int i = 1; i < argc; ++i) {
         const std::string& arg = args[i];
@@ -250,6 +251,8 @@ int main(int argc, char** argv) {
         } else if (arg == "--play" && i + 1 < argc) {
             isPlayMode = true;
             playOptions.clip = args[++i];
+        } else if (arg == "--bvh" && i + 1 < argc) {
+            guiClip = args[++i];
         } else if (arg == "--frames" && i + 1 < argc) {
             const int frames = std::atoi(args[++i].c_str());
             benchOptions.frames = std::max(2, frames);
@@ -333,6 +336,21 @@ int main(int argc, char** argv) {
     Application App(window, selectedType);
     App.start();
     g_App = &App;
+
+    // Motion capture: the options --play takes apply to the window as well.
+    {
+        MocapDriver& mocap = App.mocap();
+        std::string error;
+        mocap.setIterationsPerFrame(playOptions.iterations);
+        if (!playOptions.bindingPath.empty() && !mocap.loadBinding(playOptions.bindingPath, error))
+            std::cerr << "Cannot use the binding " << playOptions.bindingPath << ": " << error << std::endl;
+        if (playOptions.mapping == "mirror") mocap.setMapping(MocapMapping::Mirror);
+        if (playOptions.mapping == "anatomical") mocap.setMapping(MocapMapping::Anatomical);
+        if (playOptions.scale > 0.0f) mocap.setScale(playOptions.scale);
+        if (playOptions.followTurns) mocap.setIgnoreTurns(false);
+        if (!guiClip.empty() && !App.startMocap(guiClip, error))
+            std::cerr << "Cannot play " << guiClip << ": " << error << std::endl;
+    }
 
 
     IMGUI_CHECKVERSION();

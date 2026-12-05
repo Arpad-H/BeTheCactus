@@ -45,6 +45,7 @@
     }
     pModel->shader(pPhongShader, false);  // the Application owns (and frees) its shaders
     Models.push_back(pModel);
+    m_Mocap.setModel(pModel, string);  // keeps driving the new model if motion capture is on
     return pModel;
 }
 void Application::setARAPModel(ARAP_Model model) {
@@ -115,8 +116,8 @@ void Application::update(float deltaTime) {
     // underneath or orbit the camera. Drags that started in the scene may end anywhere.
     const bool mouseOverUI = ImGui::GetIO().WantCaptureMouse;
 
-    // LEFT PRESS
-    if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE && !mouseOverUI) {
+    // LEFT PRESS (while motion capture drives the mesh, the left button does nothing in the scene)
+    if (currentLeftState == GLFW_PRESS && lastLeftState == GLFW_RELEASE && !mouseOverUI && !m_Mocap.active()) {
 
         // The gizmo is only shown (and can only be grabbed) while there are movable vertices.
         const bool gizmoActive = !Models.empty() && !Models.front()->getMovableIndices().empty();
@@ -218,7 +219,8 @@ void Application::update(float deltaTime) {
 
 
     // Variants that run few iterations per frame keep refining for a while after a drag ends
-    if (!Models.empty()) Models.front()->settleStep();
+    if (!Models.empty() && !m_Mocap.active()) Models.front()->settleStep();
+    m_Mocap.update(deltaTime);  // advances the clip; solves while it drives the mesh
 
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;
@@ -362,6 +364,8 @@ void Application::draw() {
         // }
         */
 
+    if (m_Mocap.active()) drawMocap();
+
     // draw ui stuff
     uiManager->showHUD(deltaTime);
     uiManager->drawVertexMarkingOverlayGuide(vertexSelectionMode);
@@ -426,7 +430,98 @@ void Application::toggleVertices() {
 void Application::resetARAPModel() {
     // Only one model is ever loaded; this used to require two and therefore never reset anything.
     if (Models.empty()) return;
+    setMocapActive(false);  // 'r' also ends motion capture: it clears the constraints the binding set
     Models.front()->resetVertices();
+}
+
+void Application::setMocapActive(bool on) {
+    if (on && (leftDragOwner == DragOwner::Gizmo)) {  // finish a running gizmo drag first
+        gizmo.endDrag();
+        if (!Models.empty()) Models.front()->endHandleDrag();
+        leftDragOwner = DragOwner::None;
+        isLeftDragging = false;
+        isLeftSelecting = false;
+    }
+    m_Mocap.setActive(on);
+    vertexSelectionMode = NOSELECTION;
+}
+
+bool Application::startMocap(const std::string& clipPath, std::string& error) {
+    if (!m_Mocap.loadClip(clipPath, error)) return false;
+    if (!m_Mocap.ready()) {
+        error = m_Mocap.warnings().empty() ? "nothing to drive" : m_Mocap.warnings().front();
+        return false;
+    }
+    setMocapActive(true);
+    m_Mocap.player().play();
+    return true;
+}
+
+Color Application::groupColor(int group) {
+    static const Color palette[] = {
+        Color(1.0f, 0.85f, 0.1f),  // yellow (head)
+        Color(0.1f, 0.8f, 1.0f),   // cyan
+        Color(1.0f, 0.3f, 0.9f),   // magenta
+        Color(0.3f, 1.0f, 0.4f),   // green
+        Color(1.0f, 0.55f, 0.1f),  // orange
+        Color(0.6f, 0.5f, 1.0f),   // violet
+    };
+    const int n = static_cast<int>(sizeof(palette) / sizeof(palette[0]));
+    return palette[((group % n) + n) % n];
+}
+
+// The binding's groups in their colours and the clip's skeleton beside the mesh.
+void Application::drawMocap() {
+    DeformableModel* m = model();
+    if (!m) return;
+    Engine::Matrix identity;
+    identity.identity();
+    pPointShader->modelTransform(identity);
+    glDisable(GL_DEPTH_TEST);
+
+    if (showGroups) {
+        const auto& groups = m_Mocap.groupRawIndices();
+        pPointShader->pointSize(7.0f);
+        for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
+            if (groups[g].empty()) continue;
+            pPointShader->color(groupColor(g));
+            pPointShader->activate(Cam);
+            glBegin(GL_POINTS);
+            for (int idx : groups[g]) {
+                const Vector v = m->getVertex(idx);
+                glVertex3f(v.X, v.Y, v.Z);
+            }
+            glEnd();
+        }
+        pPointShader->pointSize(5.0f);
+    }
+
+    if (showSkeleton) {
+        std::vector<Vector> bones;
+        m_Mocap.skeletonSegments(bones);
+        if (!bones.empty()) {
+            // The bones use the constant shader: the point shader's fragment stage keeps only a round
+            // dot around gl_PointCoord, which is undefined for lines, so it would discard them.
+            const Color meshColor = pConstShader->color();  // the flat and wireframe passes use it too
+            pConstShader->modelTransform(identity);
+            pConstShader->color(Color(0.85f, 0.85f, 0.85f));
+            pConstShader->activate(Cam);
+            glLineWidth(3.0f);
+            glBegin(GL_LINES);
+            for (const Vector& v : bones) glVertex3f(v.X, v.Y, v.Z);
+            glEnd();
+            glLineWidth(1.0f);
+            pConstShader->color(meshColor);
+            pPointShader->pointSize(6.0f);
+            pPointShader->color(Color(1.0f, 1.0f, 1.0f));
+            pPointShader->activate(Cam);
+            glBegin(GL_POINTS);
+            for (const Vector& v : bones) glVertex3f(v.X, v.Y, v.Z);
+            glEnd();
+            pPointShader->pointSize(5.0f);
+        }
+    }
+    glEnable(GL_DEPTH_TEST);
 }
 
 void Application::performBoxSelection() {
