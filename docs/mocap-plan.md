@@ -67,6 +67,34 @@ Result (2026-12-05, branch `mocap/2-solver-api`): done, `--eval` output unchange
 - App: a mocap mode with the gizmo off, the skeleton drawn next to the cactus, and an iterations-per-frame slider. A headless `--play clip.bvh` writes one CSV row per frame for regression checks.
 - Done when: the cactus follows a mocopi BVH smoothly in all 4 variants.
 
+Result (2026-12-05, branch `mocap/3-bvh-playback`): done, `--eval` output unchanged after every commit.
+
+What was built:
+- **Clip loading.** The BVH reader and forward kinematics match an independent Python reference within 0.0001 cm (6 frames × 27 joints). Bad files give an error with a line number. A clip and a CSV in a Japanese-named folder work.
+- **Binding.** A text file format, and an automatic binding for the cactus: base locked, `head` rotates the trunk top, the hands move the arm tips. Up and facing axes are detected from the reference pose; for `Sample.BVH` they are +Y and +Z. The automatic scale is 0.0418 mesh units per cm. Mirror and anatomical mappings and "ignore body turns" are settings.
+- **App.** A "Motion capture" window with player, calibration, iteration slider, mapping, binding save and load, and the skeleton drawn beside the mesh; `--bvh` opens it with a clip playing. `--play` runs headless and writes a CSV.
+
+`--play Sample.BVH` (3067 frames at 50 fps, 10 iterations per frame, Release, 12 threads). Distances are in % of the diagonal.
+
+| Variant | Solve ms mean / p95 / max | Volume % | Conformal ° mean / max | Largest vertex jump per frame |
+|---|---|---|---|---|
+| Eigen | 1.5 / 1.9 / 5.2 | 94.6–100 | 4.0 / 5.0 | 2.95 |
+| AE | 1.7 / 2.2 / 6.6 | 94.2–100 | 4.1 / 5.1 | 2.42 |
+| SR | 5.5 / 6.8 / 20.6 | 92.3–100 | 4.9 / 6.2 | 1.90 |
+| libigl | 4.1 / 5.1 / 9.8 | same as Eigen | same as Eigen | 2.95 |
+
+- **Smooth: no popping.** The targets move up to 1.71 % per frame. The largest mesh jump is at the free elbow of the −X arm (driven by `l_hand` in the mirror mapping) during the fastest hand motion. Per frame, the mesh's largest jump divided by the targets' is 1.04 (median), 1.67 (95th percentile) and 2.24 at most.
+- **Timing.** Only the first frame factorizes. The slowest solves take 2.4–3.8× the mean, and one earlier Eigen run had a single 19.8 ms frame. They are not refactorizations; they look like OS scheduling. At 50 fps a frame has 20 ms: Eigen and AE leave the most room.
+- **GUI check.** The window ran at 59–60 fps with Eigen. Checked by hand: the skeleton and groups draw, Pause, Anatomical, Calibrate, and switching to libigl while playing. Save and Load were not clicked in the window; the same code passed the headless `--binding` and `--save-binding` runs.
+
+Open points for step 4:
+- **Loops when the hands are near the body.** When the hands come close to the body or cross in front of it, the hand targets land at the trunk's sides or by the head, and the cactus arms curl into loops around the trunk. This comes from the mapping (arm tips follow the hands' displacement), not the solver. Options:
+  - drive the arm tips by the arm's direction (shoulder to hand) instead of the hand's position;
+  - limit how far a tip may move;
+  - add elbow groups.
+- **Mirror or anatomical.** The window can switch both ways; the default is mirror.
+- **First frame.** Frame 1 of a mocopi clip jumps from the T-pose into the motion (21 % of the diagonal in `Sample.BVH`). Live use will need Calibrate in a known pose.
+
 ### Step 4: binding UI (M)
 - A joint dropdown and an "assign to joint" box selection, one colour per group, remove from group, save and load.
 - Decide mirror or anatomical mapping: should the arm on the right of the screen follow the player's right hand?
@@ -86,13 +114,14 @@ Result (2026-12-05, branch `mocap/2-solver-api`): done, `--eval` output unchange
 - A condition switch that changes only the deformer.
 
 ### Step 7: logging and pilot (M)
-- Move the distortion metrics out of `main.cpp` into a module used by both `--eval` and the logger. One CSV per session: frame, time, solve time, iterations, distortion, score, condition.
+- The distortion metrics are in `Metrics` since step 3, used by `--eval` and `--play`; the logger reuses them. One CSV per session: frame, time, solve time, iterations, distortion, score, condition.
 - Pilot with a few players and check the logs before the questionnaire study. Ask early whether the study needs ethics approval.
 
 ## Decisions for later
-- Test data for step 3: a BVH recorded with mocopi (the BVH Sender download includes `Sample.BVH`).
-- Which ARAP variants go into the study (easier to judge side by side in step 3).
+- Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it.
+- Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
 - Which joints besides head and hands drive the cactus (for example the torso bending the trunk).
+- How the arm tips follow the hands (see the step 3 open points).
 
 ## Working rules
 One branch per step, cut from `main`; one commit per item; a Release rebuild after each item with unchanged `--eval` output; README updated; review after every step before the next one starts. Nothing is pushed without being asked.
@@ -103,4 +132,7 @@ One branch per step, cut from `main`; one commit per item; a Release rebuild aft
 - BVH Sender (v1.0.5, Windows and macOS) streams BVH files recorded by the mocopi app; the Windows package includes `Sample.BVH` ([BVH Sender](https://www.sony.co.jp/en/Products/mocopi-dev/en/documents/ReceiverPlugin/BVHSender/AboutApp.html), [downloads](https://www.sony.co.jp/en/Products/mocopi-dev/en/downloads/DownloadInfo.html)).
 - [sony/mocopi-motion-serializer](https://github.com/sony/mocopi-motion-serializer): open source since 2025-12-18, Apache-2.0. Its README does not say whether it decodes the live UDP packets.
 - The packet layout is documented by community receivers: [seagetch/mcp-receiver](https://github.com/seagetch/mcp-receiver), [ousttrue/ipocom](https://github.com/ousttrue/ipocom), [mocopi_parser](https://docs.rs/crate/mocopi_parser/latest).
-- Not stated on Sony's pages: axis convention and handedness, units, frame rate.
+- Not stated on Sony's pages: axis convention and handedness, units, frame rate. `Sample.BVH` shows them (checked in step 3):
+  - Y up, centimetres, 50 fps (frame time 0.02 s); the character faces +Z with its left at +X.
+  - Every joint has 6 channels. The position channels repeat the offsets, so they replace the offsets (adding them would double every bone).
+  - The first frame is a T-pose.
