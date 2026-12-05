@@ -22,3 +22,11 @@ int Skeleton::find(const std::string& name) const {
         if (normalizedName(names[j]) == wanted) return j;
     return -1;
 }
+
+void Skeleton::bindPose(Pose& pose) const {
+    const int n = size();
+    pose.rotations.assign(n, Eigen::Matrix3f::Identity());
+    pose.positions.resize(n);
+    for (int j = 0; j < n; ++j)
+        pose.positions[j] = parents[j] < 0 ? offsets[j] : Eigen::Vector3f(pose.positions[parents[j]] + offsets[j]);
+}

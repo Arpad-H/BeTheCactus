@@ -110,6 +110,7 @@ bool BvhClip::parse(const std::string& text, std::string& error) {
             if (name.empty() || name == "{" || name == "}") return fail("missing joint name after " + std::string(t));
             m_Skeleton.names.emplace_back(name);
             m_Skeleton.parents.push_back(open.empty() ? -1 : open.back());
+            m_Skeleton.offsets.push_back(Eigen::Vector3f::Zero());
             m_Joints.emplace_back();
             if ((t = tokens.next()) != "{") return fail("expected '{' after joint " + std::string(name) + ", found " + quoted(t));
             open.push_back(m_Skeleton.size() - 1);
@@ -127,6 +128,7 @@ bool BvhClip::parse(const std::string& text, std::string& error) {
             Eigen::Vector3f& offset = m_Joints[open.back()].offset;
             for (int k = 0; k < 3; ++k)
                 if (!readNumber(offset[k], "a number after OFFSET")) { clear(); return false; }
+            m_Skeleton.offsets[open.back()] = offset;
         } else if (t == "CHANNELS") {
             if (open.empty()) return fail("CHANNELS outside of a joint");
             JointData& joint = m_Joints[open.back()];

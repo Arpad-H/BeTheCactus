@@ -37,6 +37,8 @@ set(ARAP_SOURCES
     src/IndexBuffer.cpp
     src/Matrix.cpp
     src/Metrics.cpp
+    src/MocapBinding.cpp
+    src/MocapDriver.cpp
     src/Model.cpp
     src/ModelFactory.cpp
     src/Pose.cpp
@@ -71,6 +73,8 @@ set(ARAP_HEADERS
     src/IndexBuffer.h
     src/Matrix.h
     src/Metrics.h
+    src/MocapBinding.h
+    src/MocapDriver.h
     src/Model.h
     src/ModelFactory.h
     src/Pose.h

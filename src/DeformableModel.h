@@ -35,6 +35,7 @@ public:
     // ---- merged (solver) mesh
     int mergedVertexCount() const { return static_cast<int>(m_Rest.size()); }
     int toMerged(int rawIndex) const { return m_RawToMerged[rawIndex]; }
+    int toRaw(int mergedIndex) const { return m_MergedToRaw[mergedIndex]; }  // first render vertex of a solver vertex
     const std::vector<Vector>& restPositions() const { return m_Rest; }
     const std::vector<Vector>& currentPositions() const { return m_Cur; }
     int getTriangleCount() const { return static_cast<int>(m_Tris.size() / 3); }

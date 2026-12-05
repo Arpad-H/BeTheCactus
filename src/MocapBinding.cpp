@@ -1,0 +1,328 @@
+#include "MocapBinding.h"
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+
+#include "AssetPath.h"
+#include "DeformableModel.h"
+
+namespace {
+
+// Automatic binding, as fractions of the mesh's bounding box.
+const float kBaseBand = 0.10f;   // locked: the bottom 10 % of the height
+const float kSideBand = 0.15f;   // a hand tip is the highest point in the outer 15 % of the width
+const float kTipRadius = 0.10f;  // a group is the sphere of 10 % of the height around its tip
+
+std::string lowerCase(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool parseInt(const std::string& word, int& out) {
+    const auto result = std::from_chars(word.data(), word.data() + word.size(), out);
+    return !word.empty() && result.ec == std::errc() && result.ptr == word.data() + word.size();
+}
+
+bool parseFloat(const std::string& word, float& out) {
+    const auto result = std::from_chars(word.data(), word.data() + word.size(), out);
+    return !word.empty() && result.ec == std::errc() && result.ptr == word.data() + word.size();
+}
+
+bool parseAxis(const std::string& word, SourceAxis& axis) {
+    static const std::pair<const char*, SourceAxis> names[] = {
+        {"auto", SourceAxis::Auto}, {"+x", SourceAxis::PosX}, {"x", SourceAxis::PosX}, {"-x", SourceAxis::NegX},
+        {"+y", SourceAxis::PosY}, {"y", SourceAxis::PosY}, {"-y", SourceAxis::NegY},
+        {"+z", SourceAxis::PosZ}, {"z", SourceAxis::PosZ}, {"-z", SourceAxis::NegZ},
+    };
+    const std::string w = lowerCase(word);
+    for (const auto& [name, value] : names)
+        if (w == name) { axis = value; return true; }
+    return false;
+}
+
+bool parseYesNo(const std::string& word, bool& out) {
+    const std::string w = lowerCase(word);
+    if (w == "yes" || w == "true" || w == "1") { out = true; return true; }
+    if (w == "no" || w == "false" || w == "0") { out = false; return true; }
+    return false;
+}
+
+void writeIds(std::ostream& out, const std::vector<int>& ids) {
+    for (int id : ids) out << ' ' << id;
+}
+
+}  // namespace
+
+const char* mappingName(MocapMapping mapping) {
+    return mapping == MocapMapping::Mirror ? "mirror" : "anatomical";
+}
+
+const char* axisName(SourceAxis axis) {
+    switch (axis) {
+        case SourceAxis::PosX: return "+X";
+        case SourceAxis::NegX: return "-X";
+        case SourceAxis::PosY: return "+Y";
+        case SourceAxis::NegY: return "-Y";
+        case SourceAxis::PosZ: return "+Z";
+        case SourceAxis::NegZ: return "-Z";
+        default: return "auto";
+    }
+}
+
+// ---------------------------------------------------------------- file
+
+bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
+    std::ofstream out(utf8ToPath(utf8Path), std::ios::binary);
+    if (!out) {
+        error = "cannot write the file";
+        return false;
+    }
+    out << "# ARAP Visualizer motion-capture binding\n"
+           "# Vertex ids are solver ids: render vertices at the same position count once.\n"
+           "# group <joint> <rotate|move> <vertex ids>: the vertices follow that joint.\n"
+        << "version 1\n"
+        << "mesh " << mesh << "\n"
+        << "vertices " << vertexCount << "\n"
+        << "mapping " << mappingName(mapping) << "\n"
+        << "ignore_turns " << (ignoreTurns ? "yes" : "no") << "\n"
+        << "up " << axisName(up) << "\n"
+        << "facing " << axisName(facing) << "\n"
+        << "scale " << scale << "\n"
+        << "root " << root << "\n"
+        << "locked";
+    writeIds(out, locked);
+    out << "\n";
+    for (const BindingGroup& group : groups) {
+        out << "group " << group.joint << (group.rotate ? " rotate" : " move");
+        writeIds(out, group.vertices);
+        out << "\n";
+    }
+    out.flush();
+    if (!out) {
+        error = "writing the file failed";
+        return false;
+    }
+    return true;
+}
+
+bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
+    std::ifstream in(utf8ToPath(utf8Path), std::ios::binary);
+    if (!in) {
+        error = "cannot open the file";
+        return false;
+    }
+    MocapBinding b;
+    b.vertexCount = -1;
+    std::string line;
+    int lineNumber = 0;
+    auto fail = [&](const std::string& what) {
+        error = "line " + std::to_string(lineNumber) + ": " + what;
+        return false;
+    };
+
+    while (std::getline(in, line)) {
+        ++lineNumber;
+        if (const std::size_t hash = line.find('#'); hash != std::string::npos) line.erase(hash);
+        std::istringstream words(line);
+        std::string key, word;
+        if (!(words >> key)) continue;
+
+        if (key == "mesh") {  // the rest of the line: file names may contain spaces
+            std::getline(words >> std::ws, b.mesh);
+            while (!b.mesh.empty() && std::isspace(static_cast<unsigned char>(b.mesh.back()))) b.mesh.pop_back();
+            continue;
+        }
+        if (key == "locked" || key == "group") {
+            std::vector<int>* ids = &b.locked;
+            if (key == "group") {
+                BindingGroup group;
+                std::string mode;
+                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <rotate|move> <vertex ids>'");
+                if (mode == "rotate") group.rotate = true;
+                else if (mode == "move") group.rotate = false;
+                else return fail("expected 'rotate' or 'move' after the joint name, found '" + mode + "'");
+                b.groups.push_back(std::move(group));
+                ids = &b.groups.back().vertices;
+            }
+            while (words >> word) {
+                int id = 0;
+                if (!parseInt(word, id) || id < 0) return fail("expected a vertex id, found '" + word + "'");
+                ids->push_back(id);
+            }
+            continue;
+        }
+
+        // keywords with exactly one value
+        if (!(words >> word)) return fail("missing value after '" + key + "'");
+        std::string extra;
+        if (words >> extra) return fail("unexpected '" + extra + "' after the value of '" + key + "'");
+        if (key == "version") {
+            int version = 0;
+            if (!parseInt(word, version) || version != 1) return fail("unsupported version '" + word + "' (this program reads version 1)");
+        } else if (key == "vertices") {
+            if (!parseInt(word, b.vertexCount) || b.vertexCount < 0) return fail("expected a vertex count, found '" + word + "'");
+        } else if (key == "mapping") {
+            const std::string w = lowerCase(word);
+            if (w == "mirror") b.mapping = MocapMapping::Mirror;
+            else if (w == "anatomical") b.mapping = MocapMapping::Anatomical;
+            else return fail("expected 'mirror' or 'anatomical', found '" + word + "'");
+        } else if (key == "ignore_turns") {
+            if (!parseYesNo(word, b.ignoreTurns)) return fail("expected 'yes' or 'no', found '" + word + "'");
+        } else if (key == "up" || key == "facing") {
+            if (!parseAxis(word, key == "up" ? b.up : b.facing)) return fail("expected auto, +X, -X, +Y, -Y, +Z or -Z, found '" + word + "'");
+        } else if (key == "scale") {
+            if (!parseFloat(word, b.scale) || !(b.scale > 0.0f)) return fail("expected a positive scale, found '" + word + "'");
+        } else if (key == "root") {
+            b.root = word;
+        } else {
+            return fail("unknown keyword '" + key + "'");
+        }
+    }
+    if (b.vertexCount < 0) {
+        error = "the file has no 'vertices' line";
+        return false;
+    }
+    *this = std::move(b);
+    return true;
+}
+
+bool MocapBinding::validate(int solverVertexCount, std::string& error) const {
+    std::vector<int> owner(static_cast<std::size_t>(std::max(solverVertexCount, 0)), -1);  // -1 free, -2 locked, >= 0 group
+    auto outOfRange = [&](int id) {
+        error = "vertex id " + std::to_string(id) + " is out of range (the mesh has " +
+                std::to_string(solverVertexCount) + " solver vertices)";
+        return false;
+    };
+    for (int id : locked) {
+        if (id >= solverVertexCount) return outOfRange(id);
+        owner[id] = -2;
+    }
+    for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
+        if (groups[g].joint.empty()) {
+            error = "group " + std::to_string(g + 1) + " has no joint";
+            return false;
+        }
+        for (int id : groups[g].vertices) {
+            if (id >= solverVertexCount) return outOfRange(id);
+            if (owner[id] == -2) {
+                error = "vertex " + std::to_string(id) + " is locked and also in the group of " + groups[g].joint;
+                return false;
+            }
+            if (owner[id] >= 0 && owner[id] != g) {
+                error = "vertex " + std::to_string(id) + " is in the groups of " + groups[owner[id]].joint + " and " + groups[g].joint;
+                return false;
+            }
+            owner[id] = g;
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- automatic binding
+
+MocapBinding makeAutoBinding(const DeformableModel& model, const std::string& meshName, MocapMapping mapping) {
+    MocapBinding b;
+    b.mesh = meshName;
+    b.vertexCount = model.mergedVertexCount();
+    b.mapping = mapping;
+    const std::vector<Vector>& rest = model.restPositions();
+    const int n = static_cast<int>(rest.size());
+    if (n == 0) return b;
+
+    Vector lo = rest[0], hi = rest[0];
+    for (const Vector& v : rest) {
+        lo = Vector(std::min(lo.X, v.X), std::min(lo.Y, v.Y), std::min(lo.Z, v.Z));
+        hi = Vector(std::max(hi.X, v.X), std::max(hi.Y, v.Y), std::max(hi.Z, v.Z));
+    }
+    const float height = hi.Y - lo.Y;
+    const float width = hi.X - lo.X;
+
+    std::vector<char> isLocked(n, 0);
+    for (int m = 0; m < n; ++m) {
+        if (rest[m].Y <= lo.Y + kBaseBand * height) {
+            b.locked.push_back(m);
+            isLocked[m] = 1;
+        }
+    }
+    auto highest = [&](auto inBand) {
+        int best = -1;
+        for (int m = 0; m < n; ++m)
+            if (!isLocked[m] && inBand(rest[m]) && (best < 0 || rest[m].Y > rest[best].Y)) best = m;
+        return best;
+    };
+    const bool mirror = mapping == MocapMapping::Mirror;
+    struct Tip { int vertex; const char* joint; bool rotate; };
+    const Tip tips[] = {
+        { highest([](const Vector&) { return true; }), "head", true },
+        // -X is the left of the screen: the player's left hand in a mirror, their right hand otherwise
+        { highest([&](const Vector& p) { return p.X <= lo.X + kSideBand * width; }), mirror ? "l_hand" : "r_hand", false },
+        { highest([&](const Vector& p) { return p.X >= hi.X - kSideBand * width; }), mirror ? "r_hand" : "l_hand", false },
+    };
+
+    std::vector<int> tipOfGroup;
+    for (const Tip& tip : tips) {
+        if (tip.vertex < 0 || std::find(tipOfGroup.begin(), tipOfGroup.end(), tip.vertex) != tipOfGroup.end()) continue;
+        b.groups.push_back({ tip.joint, tip.rotate, {} });
+        tipOfGroup.push_back(tip.vertex);
+    }
+    // every free vertex within the radius joins the group of the nearest tip
+    const float radius = kTipRadius * height;
+    for (int m = 0; m < n; ++m) {
+        if (isLocked[m]) continue;
+        int nearest = -1;
+        float nearestDistance = radius;
+        for (int g = 0; g < static_cast<int>(tipOfGroup.size()); ++g) {
+            const float d = (rest[m] - rest[tipOfGroup[g]]).length();
+            if (d <= nearestDistance) {
+                nearestDistance = d;
+                nearest = g;
+            }
+        }
+        if (nearest >= 0) b.groups[nearest].vertices.push_back(m);
+    }
+    return b;
+}
+
+// ---------------------------------------------------------------- joint names
+
+std::string otherSideJoint(const std::string& name) {
+    if (name.rfind("l_", 0) == 0) return "r_" + name.substr(2);
+    if (name.rfind("r_", 0) == 0) return "l_" + name.substr(2);
+    static const std::pair<const char*, const char*> swaps[] = {
+        {"Left", "Right"}, {"Right", "Left"}, {"left", "right"}, {"right", "left"},
+    };
+    for (const auto& [from, to] : swaps) {
+        const std::size_t at = name.find(from);
+        if (at != std::string::npos) return name.substr(0, at) + to + name.substr(at + std::strlen(from));
+    }
+    return name;
+}
+
+int findJoint(const Skeleton& skeleton, const std::string& name) {
+    const int direct = skeleton.find(name);
+    if (direct >= 0) return direct;
+    // mocopi names first, then common names from other skeletons (CMU, Mixamo)
+    static const std::vector<std::vector<const char*>> aliases = {
+        {"root", "hips", "pelvis"},
+        {"head"},
+        {"l_hand", "lefthand", "left_hand", "lhand", "leftwrist"},
+        {"r_hand", "righthand", "right_hand", "rhand", "rightwrist"},
+        {"l_up_arm", "leftarm", "leftupperarm", "left_upper_arm", "lshoulder"},
+        {"r_up_arm", "rightarm", "rightupperarm", "right_upper_arm", "rshoulder"},
+        {"l_shoulder", "leftshoulder", "leftcollar", "lcollar"},
+        {"r_shoulder", "rightshoulder", "rightcollar", "rcollar"},
+    };
+    const std::string wanted = lowerCase(name);
+    for (const auto& names : aliases) {
+        if (std::none_of(names.begin(), names.end(), [&](const char* a) { return wanted == a; })) continue;
+        for (const char* alias : names) {
+            const int j = skeleton.find(alias);
+            if (j >= 0) return j;
+        }
+    }
+    return -1;
+}
