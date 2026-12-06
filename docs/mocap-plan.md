@@ -142,9 +142,24 @@ Checks:
 - **Volume** no longer reaches 100 %, because the arms never take their rest shape (see "Aim is absolute").
 - **Warm start.** ARAP starts each solve from the previous pose. After a jump (the Frame slider, loading a binding), a pose whose targets cross the trunk can settle into another shape, for example an arm in front of the trunk instead of behind it. Playing the clip from the start gives the same result every time. Live input has no such jumps, except at the start and at Calibrate.
 
+**Follow-up: aim groups that cover more of the arm** (tried after the step 4 report; the automatic binding keeps the tip groups).
+- **Setup.** A script made the variants from the automatic binding, with the same pivots. The hand groups covered the outer half of the arm, the outer three quarters, or the whole arm except the pivot ring (67 and 98 vertices instead of 17).
+- **Method.** The meshes were exported with the new `--obj-frames` option at every 10th frame. A script counted self-intersecting triangle pairs (an arm through the trunk, or a fold) and rendered front views.
+
+| Hand groups | Frames with self-intersections (of 307) | Conformal ° mean / max | Re-settles > 0.3 % / > 1 % | Crossing pairs, arms down (2844) |
+|---|---|---|---|---|
+| move, tips (step 3) | 272 | 4.00 / 4.99 | 77 / 6 | 77 |
+| aim, tips (automatic) | 159 | 3.79 / 4.68 | 26 / 9 | 0 |
+| aim, outer half | 210 | 3.13 / 3.95 | 34 / 9 | 40 |
+| aim, outer three quarters | 237 | 2.73 / 3.47 | 25 / 10 | 49 |
+| aim, whole arm | 268 | 2.51 / 3.24 | 2 / 0 | 86 |
+
+- **More driven arm, less distortion.** The more of the arm is driven, the less the mesh distorts. The whole arm also hardly re-settles, because only the joint with the trunk bends.
+- **But a stiff arm cannot bend away from the trunk.** With the arms down, its root presses into the trunk at the joint. With tip groups, the free part of the arm bends like an elbow, and the arm hangs beside the trunk.
+- **Fewer self-intersections with aim.** Aim with tip groups halves the frames with self-intersections compared with step 3 (159 against 272 of 307), which confirms the visual check. The rest come from poses such as crossed hands (frame 766: 165 pairs) and one arm raised with the other in front (frame 2588: 49).
+
 Open points:
 - **Crossed arms.** If they look wrong in the game, an aim group could be kept from pointing into the trunk, for example by a cone around the sideways direction. Alternatively, the hole shapes could avoid crossed arms.
-- **Whole-arm groups.** Painting the whole arm into the aim group would make the arm swing stiffly about the pivot, so that only the junction with the trunk bends. Not tried; the painting tools can do it.
 - **Calibration pose** (from step 3): live use still needs Calibrate in a known pose.
 
 ### Step 5: live mocopi (M–L)
@@ -168,6 +183,7 @@ Open points:
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
 - Which joints besides head and hands drive the cactus (for example the torso bending the trunk).
 - How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
+- Self-intersections as a study measure (ARAP vs LBS): step 4 counted them outside the app, from exported meshes; for step 7 the count could move into `Metrics`.
 
 ## Working rules
 One branch per step, cut from `main`; one commit per item; a Release rebuild after each item with unchanged `--eval` output; README updated; review after every step before the next one starts. Nothing is pushed without being asked.
