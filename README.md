@@ -158,6 +158,7 @@ Options:
 - `--frames N` plays only the first N frames. `--iters N` sets the iterations per frame (default 10).
 - `--binding file` uses a binding file. `--save-binding file` writes the binding in use, for example the automatic one as a starting point for your own.
 - `--mapping mirror|anatomical`, `--scale X` (a multiplier) and `--follow-turns` set the mapping options.
+- `--obj-frames 766,1444 --obj-dir folder` writes the mesh at those frames as `folder/<variant>_<frame>.obj` (default folder: the current one), for figures or checks outside the app. The vertices are in solver order, so a vertex's id in a binding file is its line number minus one.
 
 `--bvh` takes `--binding`, `--mapping`, `--scale`, `--follow-turns` and `--iters` as well.
 

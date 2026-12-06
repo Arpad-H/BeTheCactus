@@ -18,6 +18,8 @@ struct PlaybackOptions {
     std::string mapping;                  // "mirror" or "anatomical"; empty: the binding's
     float scale = 0.0f;                   // > 0: replaces the binding's scale multiplier
     bool followTurns = false;             // let the body's turns move the mesh
+    std::vector<int> objFrames;           // write the mesh at these frames as <objDir>/<variant>_<frame>.obj
+    std::string objDir = ".";
 };
 
 // Returns the exit code: 0, or 1 if the clip, the mesh or the binding cannot be used.

@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <fstream>
+#include <system_error>
 #include <memory>
 
 #include "AssetPath.h"
@@ -60,6 +62,22 @@ void printSetup(const MocapDriver& driver, const DeformableModel& model, const s
     for (const std::string& w : driver.warnings()) std::printf("Warning: %s\n", w.c_str());
 }
 
+// The mesh in solver vertex ids (the ids binding files use), so a vertex's line number is its id + 1.
+bool writeObj(const std::string& utf8Path, const DeformableModel& model, const std::vector<Vector>& positions) {
+    std::ofstream out(utf8ToPath(utf8Path), std::ios::binary);
+    if (!out) return false;
+    char line[96];
+    for (const Vector& p : positions) {
+        std::snprintf(line, sizeof line, "v %.6f %.6f %.6f\n", p.X, p.Y, p.Z);
+        out << line;
+    }
+    for (int t = 0; t < model.getTriangleCount(); ++t) {
+        const DeformableModel::Triangle tri = model.getTriangle(t);
+        out << "f " << tri.x + 1 << ' ' << tri.y + 1 << ' ' << tri.z + 1 << '\n';
+    }
+    return static_cast<bool>(out);
+}
+
 }  // namespace
 
 int runPlayback(const PlaybackOptions& options) {
@@ -73,6 +91,10 @@ int runPlayback(const PlaybackOptions& options) {
         }
         csv << "variant,frame,time_s,solve_ms,refactored,volume_pct,isometric,conformal_deg,max_jump_pct,max_jump_vertex,"
                "target_jump_pct,max_disp_pct\n";
+    }
+    if (!options.objFrames.empty()) {
+        std::error_code ignored;  // a folder that cannot be made shows up as a file that cannot be written
+        std::filesystem::create_directories(utf8ToPath(options.objDir), ignored);
     }
 
     MocapDriver driver;
@@ -188,6 +210,13 @@ int runPlayback(const PlaybackOptions& options) {
             }
             if (f > 1) r.targetJumpMax = std::max(r.targetJumpMax, targetJump);
             r.dispMax = std::max(r.dispMax, disp);
+            if (std::find(options.objFrames.begin(), options.objFrames.end(), f) != options.objFrames.end()) {
+                const std::string path = options.objDir + "/" + variant + "_" + std::to_string(f) + ".obj";
+                if (!writeObj(path, *model, current)) {
+                    std::fprintf(stderr, "Cannot write %s\n", path.c_str());
+                    return 1;
+                }
+            }
             if (csv.is_open()) {
                 char row[256];
                 std::snprintf(row, sizeof row, "%s,%d,%.4f,%.4f,%d,%.4f,%.6f,%.4f,%.4f,%d,%.4f,%.4f\n", variant.c_str(),

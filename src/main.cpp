@@ -24,6 +24,7 @@
 #include <cmath>
 #include <iomanip>
 #include <filesystem>
+#include <sstream>
 #include "AssetPath.h"
 
 struct EvaluationMetrics {
@@ -261,6 +262,13 @@ int main(int argc, char** argv) {
             playOptions.csvPath = args[++i];
         } else if (arg == "--binding" && i + 1 < argc) {
             playOptions.bindingPath = args[++i];
+        } else if (arg == "--obj-frames" && i + 1 < argc) {
+            std::stringstream list(args[++i]);
+            std::string item;
+            while (std::getline(list, item, ','))
+                if (!item.empty()) playOptions.objFrames.push_back(std::atoi(item.c_str()));
+        } else if (arg == "--obj-dir" && i + 1 < argc) {
+            playOptions.objDir = args[++i];
         } else if (arg == "--save-binding" && i + 1 < argc) {
             playOptions.saveBindingPath = args[++i];
         } else if (arg == "--mapping" && i + 1 < argc) {
