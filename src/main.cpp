@@ -10,6 +10,7 @@
 #include "Bench.h"
 #include "Metrics.h"
 #include "ModelFactory.h"
+#include "MocopiTools.h"
 #include "Playback.h"
 #include "UIManager.h"
 #include "Shaders/PhongShader.h"
@@ -242,10 +243,25 @@ int main(int argc, char** argv) {
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
     std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip
+    // mocopi's live stream: --mocopi-record and --mocopi-check run headless
+    std::string mocopiCheck;
+    MocopiRecordOptions recordOptions;
     const std::vector<std::string> args = utf8Arguments(argc, argv);
     for (int i = 1; i < argc; ++i) {
         const std::string& arg = args[i];
-        if (arg == "--eval") {
+        if (arg == "--mocopi-record" && i + 1 < argc) {
+            recordOptions.path = args[++i];
+        } else if (arg == "--mocopi-check" && i + 1 < argc) {
+            mocopiCheck = args[++i];
+        } else if (arg == "--port" && i + 1 < argc) {
+            recordOptions.port = std::atoi(args[++i].c_str());
+        } else if (arg == "--bind" && i + 1 < argc) {
+            recordOptions.address = args[++i];
+        } else if (arg == "--seconds" && i + 1 < argc) {
+            recordOptions.seconds = std::atof(args[++i].c_str());
+        } else if (arg == "--wait" && i + 1 < argc) {
+            recordOptions.wait = std::atof(args[++i].c_str());
+        } else if (arg == "--eval") {
             isEvalMode = true;
         } else if (arg == "--bench") {
             isBenchMode = true;
@@ -307,6 +323,10 @@ int main(int argc, char** argv) {
     } else if (!isBenchMode && !benchOptions.meshes.empty()) {
         std::cerr << "Ignoring the mesh arguments: they are only used with --bench and --play" << std::endl;
     }
+
+    // the mocopi tools need no window
+    if (!recordOptions.path.empty()) return runMocopiRecord(recordOptions);
+    if (!mocopiCheck.empty()) return runMocopiCheck(mocopiCheck, guiClip);
 
     // create window
     if (!glfwInit()) {

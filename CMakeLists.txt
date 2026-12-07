@@ -40,6 +40,8 @@ set(ARAP_SOURCES
     src/MocapBinding.cpp
     src/MocapDriver.cpp
     src/MocopiPacket.cpp
+    src/MocopiReceiver.cpp
+    src/MocopiTools.cpp
     src/Model.cpp
     src/ModelFactory.cpp
     src/Playback.cpp
@@ -78,6 +80,8 @@ set(ARAP_HEADERS
     src/MocapBinding.h
     src/MocapDriver.h
     src/MocopiPacket.h
+    src/MocopiReceiver.h
+    src/MocopiTools.h
     src/Model.h
     src/ModelFactory.h
     src/Playback.h
@@ -133,6 +137,7 @@ endif()
 
 if (WIN32)
     target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32)  # mocopi's UDP stream (src/MocopiReceiver.cpp)
 endif()
 
 if(UNIX AND NOT APPLE)
