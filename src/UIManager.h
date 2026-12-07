@@ -27,6 +27,8 @@ public:
 
     void showMocapWindow();
 
+    void showLiveSection();  // part of the motion capture window: mocopi's live stream
+
     void showHUD(float dtime);
 
     void drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode);
@@ -51,6 +53,10 @@ protected:
     std::string m_MocapMessage;            // result of the last load or save
     bool m_MocapMessageIsError = false;
     std::string m_NewGroupJoint;           // the joint for the next "Add group"
+    int m_LivePort = 12351;                // mocopi's default
+    std::vector<std::string> m_LocalAddresses;  // where the phone sends to, looked up once per listening
+    bool m_LocalAddressesKnown = false;
+    std::string m_LiveRecording;           // base path of the running recording
     enum class BindingAction { Automatic, Clear, Load };
     BindingAction m_PendingBindingAction = BindingAction::Automatic;  // waiting for "Replace it"
     float time = 0;

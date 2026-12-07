@@ -118,6 +118,7 @@ private:
     void drawMocap();
 
     MocapDriver m_Mocap;
+    bool m_WasLive = false;  // the live stream was the motion source in the previous frame
     BindingTool m_BindingTool = BindingTool::None;
     int m_PaintGroup = 0;
 

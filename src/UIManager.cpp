@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <system_error>
 
 #include "Texture.h"
 #include "AssetPath.h"
+#include "MocopiReceiver.h"
 
 
 // Where the windows appear as long as there is no imgui.ini yet; without this ImGui stacks them all in
@@ -253,10 +255,10 @@ void UIManager::showMocapWindow() {
     if (ImGui::Checkbox("Drive the mesh", &active)) application->setMocapActive(active);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("The binding's vertex groups follow the clip; the gizmo and the box selection are off.");
+        ImGui::SetTooltip("The binding's vertex groups follow the clip or the live stream; the gizmo and the box selection are off.");
 
-    // ---- player
-    if (mocap.hasClip()) {
+    // ---- player (while the clip is the source)
+    if (mocap.hasClip() && !mocap.live()) {
         BvhPlayer &player = mocap.player();
         const BvhClip &clip = *mocap.clip();
         if (ImGui::Button(player.playing() ? "Pause" : "Play", ImVec2(60, 0))) {
@@ -275,6 +277,8 @@ void UIManager::showMocapWindow() {
             ImGui::SetTooltip("Use the pose shown now as the reference pose: in that pose the mesh has its rest shape.\n"
                               "Loading a clip uses its first frame.");
     }
+
+    showLiveSection();
 
     // ---- solver
     ImGui::SeparatorText("Solver");
@@ -302,7 +306,7 @@ void UIManager::showMocapWindow() {
         ImGui::SetTooltip("Measure the motion in the body's own frame, so turning around does not swing the mesh.");
     float scale = binding.scale;
     if (ImGui::SliderFloat("Scale", &scale, 0.1f, 3.0f, "%.2f")) mocap.setScale(scale);
-    if (mocap.hasClip()) {
+    if (mocap.hasSource()) {
         ImGui::TextDisabled("Motion scale %.4f", mocap.motionScale());
         ImGui::TextDisabled("%s", mocap.axesDescription().c_str());
     }
@@ -509,6 +513,118 @@ void UIManager::showMocapWindow() {
         ImGui::TextColored(m_MocapMessageIsError ? ImVec4(1.0f, 0.35f, 0.35f, 1.0f) : ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "%s",
                            m_MocapMessage.c_str());
     ImGui::End();
+}
+
+void UIManager::showLiveSection() {
+    MocapDriver &mocap = application->mocap();
+    auto report = [this](const std::string &message, bool isError) {
+        m_MocapMessage = message;
+        m_MocapMessageIsError = isError;
+    };
+    ImGui::SeparatorText("Live (mocopi)");
+    if (!mocap.liveListening()) {
+        m_LocalAddressesKnown = false;
+        ImGui::SetNextItemWidth(70);
+        ImGui::InputInt("Port##live", &m_LivePort, 0, 0);
+        m_LivePort = std::clamp(m_LivePort, 1, 65535);
+        ImGui::SameLine();
+        if (ImGui::Button("Listen")) {
+            std::string error;
+            if (mocap.startLive(m_LivePort, error)) report("Listening on port " + std::to_string(m_LivePort), false);
+            else report("Cannot listen: " + error, true);
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Receive mocopi's stream: the mocopi app or BVH Sender, transfer format \"mocopi (UDP)\".\n"
+                              "As soon as its skeleton arrives, it drives the mesh instead of the clip.\n"
+                              "Windows may ask whether to let the program through its firewall: allow it for private networks.");
+        return;
+    }
+
+    const MocopiReceiver::Stats stats = mocap.receiver()->stats();
+    const int port = mocap.receiver()->port();
+    if (!m_LocalAddressesKnown) {
+        m_LocalAddresses = localIPv4Addresses();
+        m_LocalAddressesKnown = true;
+    }
+    if (ImGui::Button("Stop##live")) {
+        mocap.stopLive();
+        m_LiveRecording.clear();
+        report("Stopped listening", false);
+        return;
+    }
+    ImGui::SameLine();
+    std::string addresses = mocap.receiver()->address();  // listening on one address only (for tests: 127.0.0.1)
+    if (addresses == "0.0.0.0") {
+        addresses.clear();
+        for (const std::string &address: m_LocalAddresses) addresses += (addresses.empty() ? "" : ", ") + address;
+    }
+    ImGui::TextWrapped("Send to %s, port %d", addresses.empty() ? "this computer's IPv4 address" : addresses.c_str(), port);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("In the mocopi app: PC address and port, transfer format \"mocopi (UDP)\".\n"
+                          "mocopi sends only to an IPv4 address, not to \"localhost\" (also on this computer).");
+
+    const ImVec4 warning(1.0f, 0.8f, 0.2f, 1.0f);
+    if (stats.datagrams == 0) ImGui::TextDisabled("Nothing received yet");
+    else if (!mocap.live()) ImGui::Text("Waiting for the skeleton (sent every few seconds)");
+    else if (stats.secondsSinceData > 0.5f) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning);
+        ImGui::TextWrapped("No data for %.0f s; the mesh keeps the last pose", stats.secondsSinceData);
+        ImGui::PopStyleColor();
+    }
+    else ImGui::Text("%.0f frames/s from %s", stats.framesPerSecond, stats.sender.c_str());
+    ImGui::Text("Frames %llu, lost %llu, invalid %llu", static_cast<unsigned long long>(stats.frames),
+                static_cast<unsigned long long>(stats.lost), static_cast<unsigned long long>(stats.invalid));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Skeleton definitions: %llu\nLate or repeated frames: %llu\nFrames replaced before they were shown: %llu\n"
+                          "Restarts of the frame numbers: %llu%s%s",
+                          static_cast<unsigned long long>(stats.skeletons), static_cast<unsigned long long>(stats.late),
+                          static_cast<unsigned long long>(stats.skipped), static_cast<unsigned long long>(stats.restarts),
+                          stats.invalid > 0 ? "\nLast invalid datagram: " : "", stats.lastError.c_str());
+    if (!mocap.liveError().empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning);
+        ImGui::TextWrapped("Unusable skeleton: %s", mocap.liveError().c_str());
+        ImGui::PopStyleColor();
+    }
+    const MocapDriver::LiveLatency latency = mocap.liveLatency();
+    if (latency.frames > 0) {
+        ImGui::Text("Arrival to screen: %.1f ms (max %.1f)", latency.shownMean, latency.shownMax);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("From a packet's arrival until the image with its pose went to the display, over the last 2 s.\n"
+                              "Arrival to solved: %.1f ms (max %.1f).\nThe time in the sensors, the phone and the network comes on top.",
+                              latency.solvedMean, latency.solvedMax);
+    }
+
+    if (mocap.live()) {
+        if (ImGui::Button("Calibrate##live")) mocap.calibrate();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Use the pose shown now as the reference pose: in that pose the mesh has its rest shape.\n"
+                              "Until then the skeleton's own pose (a T-pose) is the reference.");
+        ImGui::SameLine();
+    }
+    bool recording = mocap.liveRecording();
+    if (ImGui::Checkbox("Record##live", &recording)) {
+        if (recording) {
+            char name[64];
+            const std::time_t now = std::time(nullptr);
+            std::strftime(name, sizeof name, "mocopi-%Y%m%d-%H%M%S", std::localtime(&now));
+            std::error_code ignored;
+            const std::string base = pathToUtf8(std::filesystem::absolute(utf8ToPath(name), ignored));
+            std::string error;
+            if (mocap.startLiveRecording(base, error)) {
+                m_LiveRecording = base;
+                report("Recording to " + base + ".mcap and .csv", false);
+            } else {
+                report("Cannot record: " + error, true);
+            }
+        } else {
+            mocap.stopLiveRecording();
+            report("Recorded " + m_LiveRecording + ".mcap and .csv", false);
+            m_LiveRecording.clear();
+        }
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Write the stream (.mcap, readable with --mocopi-check) and the latency of every shown frame (.csv)\n"
+                          "into the working folder.");
 }
 
 void UIManager::drawVertexMarkingOverlayGuide(VertexSelectionMode selectionMode) {

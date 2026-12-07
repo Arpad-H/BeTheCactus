@@ -223,7 +223,11 @@ void Application::update(float deltaTime) {
 
     // Variants that run few iterations per frame keep refining for a while after a drag ends
     if (!Models.empty() && !m_Mocap.active()) Models.front()->settleStep();
-    m_Mocap.update(deltaTime);  // advances the clip; solves while it drives the mesh
+    m_Mocap.update(deltaTime);  // advances the clip or takes the live stream's frame; solves while it drives the mesh
+    // mocopi's skeleton just arrived: the stream drives the mesh, as a loaded clip does (unless painting)
+    if (m_Mocap.live() && !m_WasLive && !m_Mocap.active() && m_Mocap.ready() && m_BindingTool == BindingTool::None)
+        setMocapActive(true);
+    m_WasLive = m_Mocap.live();
 
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;

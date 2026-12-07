@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <limits>
 #include <utility>
@@ -10,11 +11,14 @@
 
 #include "AssetPath.h"
 #include "DeformableModel.h"
+#include "MocopiReceiver.h"
 
 namespace {
 
 const int kSettleBudget = 300;         // iterations spent settling a paused pose
 const float kSettleTolerance = 1e-4f;  // settled: no vertex moved more than this fraction of the diagonal
+const auto kLiveStall = std::chrono::milliseconds(100);  // no frame for this long: the stream pauses, the mesh settles
+const auto kLatencyWindow = std::chrono::seconds(2);
 
 Eigen::Vector3f axisVector(SourceAxis axis) {
     switch (axis) {
@@ -60,11 +64,136 @@ bool MocapDriver::loadClip(const std::string& utf8Path, std::string& error) {
     m_Player.setClip(clip.get());
     m_Clip = std::move(clip);
     m_ClipPath = utf8Path;
+    if (m_LiveReady) return true;  // the stream stays the source; the clip drives once it stops
     m_Clip->computePose(0, m_ReferencePose);
+    sourceChanged();
+    return true;
+}
+
+const Skeleton* MocapDriver::source() const {
+    if (m_LiveReady) return &m_LiveSkeleton.skeleton;
+    return hasClip() ? &m_Clip->skeleton() : nullptr;
+}
+
+void MocapDriver::sourceChanged() {
     prepare();
     if (m_Active && m_Model) m_Model->resetPositions();
     m_NeedsSolve = true;
+}
+
+// ---------------------------------------------------------------- live stream
+
+bool MocapDriver::startLive(int port, std::string& error, const std::string& address) {
+    stopLive();
+    auto receiver = std::make_unique<MocopiReceiver>();
+    if (!receiver->start(port, error, address)) return false;
+    m_Receiver = std::move(receiver);
+    m_LiveError.clear();
     return true;
+}
+
+void MocapDriver::stopLive() {
+    stopLiveRecording();
+    m_Receiver.reset();  // joins its thread
+    m_LiveSerial = 0;
+    m_LiveAwaitingShow = false;
+    m_Latency.clear();
+    if (!m_LiveReady) return;
+    m_LiveReady = false;
+    m_LiveFrame = mocopi::Packet();
+    m_LivePose = Pose();
+    m_ReferencePose = Pose();  // prepare() takes the clip's first frame
+    sourceChanged();
+}
+
+bool MocapDriver::pollLive() {
+    const int serial = m_Receiver->skeletonSerial();
+    if (serial != m_LiveSerial) {
+        m_LiveSerial = serial;
+        mocopi::LiveSkeleton skeleton;
+        if (mocopi::makeSkeleton(m_Receiver->skeleton(), skeleton, m_LiveError)) {
+            m_LiveError.clear();
+            m_LiveSkeleton = std::move(skeleton);
+            m_LiveReady = true;
+            m_Player.pause();
+            m_LivePose = m_LiveSkeleton.rest;
+            m_ReferencePose = m_LiveSkeleton.rest;
+            sourceChanged();
+        }
+    }
+    if (!m_LiveReady) return false;
+    Clock::time_point arrival;
+    if (!m_Receiver->takeFrame(m_LiveFrame, arrival)) return false;
+    mocopi::computePose(m_LiveSkeleton, m_LiveFrame, m_LivePose);
+    m_LiveArrival = arrival;
+    return true;
+}
+
+void MocapDriver::framePresented() {
+    if (!m_LiveAwaitingShow) return;
+    m_LiveAwaitingShow = false;
+    const Clock::time_point now = Clock::now();
+    LatencySample sample;
+    sample.shown = now;
+    sample.solvedMs = std::chrono::duration<float, std::milli>(m_LiveSolved - m_LiveArrival).count();
+    sample.shownMs = std::chrono::duration<float, std::milli>(now - m_LiveArrival).count();
+    m_Latency.push_back(sample);
+    while (now - m_Latency.front().shown > kLatencyWindow) m_Latency.pop_front();
+    if (m_LiveLog.is_open()) {
+        const DeformableModel::SolveStats& solve = m_Model->lastSolveStats();
+        char line[128];
+        std::snprintf(line, sizeof line, "%u,%.4f,%.3f,%.3f,%.3f\n", m_LiveFrame.frame,
+                      std::chrono::duration<double>(m_LiveArrival - m_LiveLogStart).count(), sample.solvedMs, sample.shownMs,
+                      solve.setupMs + solve.iterateMs);
+        m_LiveLog << line;
+        if (now - m_LiveLogFlushed > std::chrono::seconds(1)) {  // little is lost if the program is killed
+            m_LiveLog.flush();
+            m_LiveLogFlushed = now;
+        }
+    }
+}
+
+MocapDriver::LiveLatency MocapDriver::liveLatency() const {
+    LiveLatency latency;
+    const Clock::time_point now = Clock::now();
+    for (const LatencySample& sample : m_Latency) {
+        if (now - sample.shown > kLatencyWindow) continue;
+        ++latency.frames;
+        latency.solvedMean += sample.solvedMs;
+        latency.shownMean += sample.shownMs;
+        latency.solvedMax = std::max(latency.solvedMax, sample.solvedMs);
+        latency.shownMax = std::max(latency.shownMax, sample.shownMs);
+    }
+    if (latency.frames > 0) {
+        latency.solvedMean /= static_cast<float>(latency.frames);
+        latency.shownMean /= static_cast<float>(latency.frames);
+    }
+    return latency;
+}
+
+bool MocapDriver::startLiveRecording(const std::string& utf8Base, std::string& error) {
+    stopLiveRecording();
+    if (!m_Receiver) {
+        error = "not listening";
+        return false;
+    }
+    if (!m_Receiver->startCapture(utf8Base + ".mcap", error)) return false;
+    m_LiveLog.clear();
+    m_LiveLog.open(utf8ToPath(utf8Base + ".csv"), std::ios::binary | std::ios::trunc);
+    if (!m_LiveLog) {
+        m_Receiver->stopCapture();
+        error = "cannot write " + utf8Base + ".csv";
+        return false;
+    }
+    // per shown frame: its number, arrival (seconds into the capture), arrival to solved and to shown, the solve itself
+    m_LiveLog << "frame,arrival_s,solved_ms,shown_ms,solve_ms\n";
+    m_LiveLogStart = m_Receiver->captureStart();
+    return true;
+}
+
+void MocapDriver::stopLiveRecording() {
+    if (m_Receiver) m_Receiver->stopCapture();
+    if (m_LiveLog.is_open()) m_LiveLog.close();
 }
 
 // ---------------------------------------------------------------- model and binding
@@ -156,7 +285,8 @@ void MocapDriver::setScale(float multiplier) {
 // ---------------------------------------------------------------- binding edits
 
 std::vector<std::string> MocapDriver::jointNames() const {
-    return hasClip() ? m_Clip->skeleton().names : mocopiJointNames();
+    const Skeleton* skeleton = source();
+    return skeleton ? skeleton->names : mocopiJointNames();
 }
 
 std::vector<int> MocapDriver::toSolverIds(const std::vector<int>& renderIds) const {
@@ -213,7 +343,7 @@ void MocapDriver::setGroupPivot(int group, const std::vector<int>& renderIds) {
 }
 
 int MocapDriver::fromJoint(const BindingGroup& group, int joint) const {
-    const Skeleton& skeleton = m_Clip->skeleton();
+    const Skeleton& skeleton = *source();
     if (!group.from.empty()) {
         const int from = findJoint(skeleton, group.from);
         if (from >= 0) return from;
@@ -225,9 +355,10 @@ int MocapDriver::fromJoint(const BindingGroup& group, int joint) const {
 }
 
 std::string MocapDriver::fromJointName(int group) const {
-    if (!hasClip() || group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return "";
-    const int joint = findJoint(m_Clip->skeleton(), m_Binding.groups[group].joint);
-    return joint < 0 ? "" : m_Clip->skeleton().names[fromJoint(m_Binding.groups[group], joint)];
+    const Skeleton* skeleton = source();
+    if (!skeleton || group < 0 || group >= static_cast<int>(m_Binding.groups.size())) return "";
+    const int joint = findJoint(*skeleton, m_Binding.groups[group].joint);
+    return joint < 0 ? "" : skeleton->names[fromJoint(m_Binding.groups[group], joint)];
 }
 
 void MocapDriver::assignVertices(int group, const std::vector<int>& renderIds) {
@@ -254,8 +385,9 @@ void MocapDriver::clearBinding() {
 }
 
 void MocapDriver::calibrate() {
-    if (!hasClip() || m_Player.pose().empty()) return;
-    m_ReferencePose = m_Player.pose();
+    const Pose& shown = m_LiveReady ? m_LivePose : m_Player.pose();
+    if (!hasSource() || shown.empty()) return;
+    m_ReferencePose = shown;
     prepare();
     m_NeedsSolve = true;
 }
@@ -299,18 +431,24 @@ void MocapDriver::setIterationsPerFrame(int iterations) {
 }
 
 bool MocapDriver::update(float dt) {
-    const bool poseChanged = m_Player.update(dt);
+    const bool liveFrame = m_Receiver && pollLive();
+    const bool poseChanged = m_LiveReady ? liveFrame : m_Player.update(dt);
     if (!m_Active || !m_Ready) return false;
     if (poseChanged || m_NeedsSolve) {
         m_NeedsSolve = false;
-        computeTargets(m_Player.pose());
+        computeTargets(m_LiveReady ? m_LivePose : m_Player.pose());
         m_Model->solveWithTargets(m_Handles, m_Targets);
         m_SettleLeft = kSettleBudget;
+        if (liveFrame) {
+            m_LiveSolved = Clock::now();
+            m_LiveAwaitingShow = true;
+        }
         return true;
     }
-    if (m_Player.playing() || m_SettleLeft <= 0) return false;
+    const bool moving = m_LiveReady ? Clock::now() - m_LiveArrival < kLiveStall : m_Player.playing();
+    if (moving || m_SettleLeft <= 0) return false;
 
-    // paused: keep iterating towards the same targets until the pose stops changing
+    // paused (or the stream sends nothing): keep iterating towards the same targets until the pose stops changing
     const std::vector<Vector> before = m_Model->currentPositions();
     m_Model->solveWithTargets(m_Handles, m_Targets);
     m_SettleLeft -= m_Iterations;
@@ -322,7 +460,7 @@ bool MocapDriver::update(float dt) {
 }
 
 bool MocapDriver::applyPose(const Pose& pose) {
-    if (!m_Active || !m_Ready || static_cast<int>(pose.positions.size()) != m_Clip->skeleton().size()) return false;
+    if (!m_Active || !m_Ready || static_cast<int>(pose.positions.size()) != source()->size()) return false;
     computeTargets(pose);
     return m_Model->solveWithTargets(m_Handles, m_Targets);
 }
@@ -416,13 +554,15 @@ void MocapDriver::prepare() {
         hi = hi.cwiseMax(v.toEigenVector());
     }
     m_Diagonal = (hi - lo).norm();
-    if (!hasClip()) return;
+    const Skeleton* sourceSkeleton = source();
+    if (!sourceSkeleton) return;
 
-    const Skeleton& skeleton = m_Clip->skeleton();
+    const Skeleton& skeleton = *sourceSkeleton;
+    const std::string sourceName = m_LiveReady ? "stream" : "clip";
     m_Root = findJoint(skeleton, m_Binding.root);
     if (m_Root < 0) {
         m_Root = 0;
-        m_Warnings.push_back("The clip has no joint '" + m_Binding.root + "'; positions are measured from '" +
+        m_Warnings.push_back("The " + sourceName + " has no joint '" + m_Binding.root + "'; positions are measured from '" +
                              skeleton.names[0] + "'.");
     }
 
@@ -459,7 +599,10 @@ void MocapDriver::prepare() {
     m_DisplayAnchor = Eigen::Vector3f(hi.x() + 0.15f * meshWidth + 0.5f * s * skeletonWidth, lo.y() + s * rootHeight,
                                       0.5f * (lo.z() + hi.z()));
 
-    if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) m_Clip->computePose(0, m_ReferencePose);
+    if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) {
+        if (m_LiveReady) m_ReferencePose = m_LiveSkeleton.rest;
+        else m_Clip->computePose(0, m_ReferencePose);
+    }
     Eigen::Matrix3f referenceHeading = Eigen::Matrix3f::Identity();
     toBodyFrame(m_ReferencePose, referenceHeading, m_RefPositions, m_RefRotations);
     m_Heading = referenceHeading;
@@ -469,7 +612,7 @@ void MocapDriver::prepare() {
         if (group.vertices.empty()) continue;
         const int joint = findJoint(skeleton, group.joint);
         if (joint < 0) {
-            m_Warnings.push_back("The clip has no joint '" + group.joint + "'; its group stays in place.");
+            m_Warnings.push_back("The " + sourceName + " has no joint '" + group.joint + "'; its group stays in place.");
             continue;
         }
         DrivenGroup driven;
@@ -486,7 +629,7 @@ void MocapDriver::prepare() {
             driven.pivot = m_GroupPivots[g].toEigenVector();
             driven.from = fromJoint(group, joint);
             if (!group.from.empty() && findJoint(skeleton, group.from) < 0)
-                m_Warnings.push_back("The clip has no joint '" + group.from + "'; the group of " + group.joint +
+                m_Warnings.push_back("The " + sourceName + " has no joint '" + group.from + "'; the group of " + group.joint +
                                      " aims from " + skeleton.names[driven.from] + ".");
             // n: the start joint's sideways offset from the root in the reference pose (a shoulder's, so
             // n is where a T-pose arm points); for a limb on the body's middle line, the limb's own direction
@@ -503,7 +646,7 @@ void MocapDriver::prepare() {
         m_Groups.push_back(std::move(driven));
     }
     m_Targets.resize(m_Handles.size());
-    if (m_Groups.empty()) m_Warnings.push_back("No group follows a joint of this clip.");
+    if (m_Groups.empty()) m_Warnings.push_back("No group follows a joint of this " + sourceName + ".");
     m_Ready = !m_Groups.empty();
 }
 
@@ -557,7 +700,7 @@ void MocapDriver::detectAxes(const Skeleton& skeleton, const Pose& bind) {
 void MocapDriver::skeletonSegments(std::vector<Vector>& endpoints) const {
     endpoints.clear();
     if (!m_Active || !m_Ready || m_BodyPositions.empty()) return;
-    const Skeleton& skeleton = m_Clip->skeleton();
+    const Skeleton& skeleton = *source();
     const float s = motionScale();
     auto place = [&](int j) { return toVector(m_DisplayAnchor + s * (m_C * m_BodyPositions[j])); };
     for (int j = 0; j < skeleton.size() && j < static_cast<int>(m_BodyPositions.size()); ++j) {

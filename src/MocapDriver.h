@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <deque>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -8,10 +11,12 @@
 
 #include "Bvh.h"
 #include "MocapBinding.h"
+#include "MocopiPacket.h"
 #include "Pose.h"
 #include "Vector.h"
 
 class DeformableModel;
+class MocopiReceiver;
 
 // Drives a mesh with motion capture, without a rig: each group of vertices follows one joint, the
 // locked vertices stay, and ARAP deforms the rest.
@@ -44,6 +49,30 @@ public:
     BvhPlayer& player() { return m_Player; }
     const BvhPlayer& player() const { return m_Player; }
 
+    // ---- motion source: mocopi's live stream
+    // Listens on a UDP port. As soon as mocopi's skeleton definition arrives, the stream drives the mesh
+    // instead of the clip, with the definition's pose (a T-pose) as the reference pose until Calibrate
+    // (a different definition later starts over from its own pose). Each new frame is solved once; while
+    // none arrives the mesh keeps the last pose and settles.
+    bool startLive(int port, std::string& error, const std::string& address = "0.0.0.0");
+    void stopLive();  // the clip drives again, from its first frame as the reference
+    bool liveListening() const { return m_Receiver != nullptr; }
+    bool live() const { return m_LiveReady; }  // the stream is the motion source
+    const MocopiReceiver* receiver() const { return m_Receiver.get(); }
+    const std::string& liveError() const { return m_LiveError; }  // why the last skeleton definition was unusable
+    // Call after each buffer swap: a frame solved for this image counts as shown now.
+    void framePresented();
+    // Over the last 2 s of shown frames: from a frame's arrival until it was solved, and until shown (ms).
+    struct LiveLatency {
+        int frames = 0;
+        float solvedMean = 0.0f, solvedMax = 0.0f, shownMean = 0.0f, shownMax = 0.0f;
+    };
+    LiveLatency liveLatency() const;
+    // Writes the stream to <base>.mcap (see MocopiReceiver) and one line per shown frame to <base>.csv.
+    bool startLiveRecording(const std::string& utf8Base, std::string& error);
+    void stopLiveRecording();
+    bool liveRecording() const { return m_LiveLog.is_open(); }
+
     // ---- mesh and binding
     // Call whenever a model is loaded (also for another ARAP variant of the same mesh). The binding is
     // kept if it was made for this mesh, otherwise the automatic binding replaces it. If the driver is
@@ -65,7 +94,7 @@ public:
     void calibrate();  // the pose shown now becomes the reference pose
 
     // ---- binding edits (the painting tools); vertex ids are render ids, as the box selection gives them
-    // The joints to choose from: the clip's, or mocopi's while no clip is loaded.
+    // The joints to choose from: the motion source's, or mocopi's while there is none.
     std::vector<std::string> jointNames() const;
     int addGroup(const std::string& joint, GroupMode mode);  // a new empty group; returns its index
     void removeGroup(int group);
@@ -87,15 +116,17 @@ public:
     void setActive(bool on);
     int iterationsPerFrame() const { return m_Iterations; }
     void setIterationsPerFrame(int iterations);
-    // Advances the clip and solves once for each new pose (iterationsPerFrame() iterations), so the
-    // result does not depend on the display's frame rate. While paused it keeps iterating until the
-    // pose has settled. Returns true if the mesh changed.
+    // Advances the clip (or takes the stream's newest frame) and solves once for each new pose
+    // (iterationsPerFrame() iterations), so the result does not depend on the display's frame rate.
+    // While paused, or while the stream sends nothing, it keeps iterating until the pose has settled.
+    // Returns true if the mesh changed.
     bool update(float dt);
     // Headless playback: solves once for this pose, whether or not the driver is active.
     bool applyPose(const Pose& pose);
 
     // ---- state for the GUI and the playback report
-    bool ready() const { return m_Ready; }  // model, clip and at least one driven group
+    bool hasSource() const { return source() != nullptr; }  // the live stream or a clip
+    bool ready() const { return m_Ready; }  // model, motion source and at least one driven group
     float autoScale() const { return m_AutoScale; }
     float motionScale() const { return m_AutoScale * m_Binding.scale; }
     const std::string& axesDescription() const { return m_AxesText; }
@@ -122,9 +153,15 @@ private:
         Eigen::Vector3f sideways = Eigen::Vector3f::UnitX();   // n: the limb's neutral direction (mesh axes)
         Eigen::Matrix3f toSideways = Eigen::Matrix3f::Identity();  // turns the rest direction to n
     };
-    int fromJoint(const BindingGroup& group, int joint) const;  // an aim group's start joint in the clip
+    int fromJoint(const BindingGroup& group, int joint) const;  // an aim group's start joint in the source
 
-    void prepare();           // joints, axes, scale and groups for the current clip, model and binding
+    // The skeleton of the motion source: the stream's once its definition arrived, else the clip's.
+    const Skeleton* source() const;
+    // Takes the receiver's newest skeleton definition and frame; true if there is a new frame.
+    bool pollLive();
+    void sourceChanged();     // a new reference pose: prepare again and start the solver from the rest pose
+
+    void prepare();           // joints, axes, scale and groups for the current source, model and binding
     void applyConstraints();  // the binding's locked set on the active model, rest pose
     void bindingChanged(bool lockedSetChanged);  // after an edit: prepare again and re-apply
     std::vector<int> toSolverIds(const std::vector<int>& renderIds) const;
@@ -137,6 +174,24 @@ private:
     std::unique_ptr<BvhClip> m_Clip;
     std::string m_ClipPath;
     BvhPlayer m_Player;
+
+    using Clock = std::chrono::steady_clock;
+    std::unique_ptr<MocopiReceiver> m_Receiver;
+    bool m_LiveReady = false;          // a skeleton definition arrived: the stream is the source
+    int m_LiveSerial = 0;              // the receiver's definition in use
+    mocopi::LiveSkeleton m_LiveSkeleton;
+    std::string m_LiveError;
+    mocopi::Packet m_LiveFrame;        // the newest frame taken
+    Pose m_LivePose;                   // its pose (the definition's before the first frame)
+    Clock::time_point m_LiveArrival{}, m_LiveSolved{};
+    bool m_LiveAwaitingShow = false;   // solved, not shown yet
+    struct LatencySample {
+        Clock::time_point shown;
+        float solvedMs = 0.0f, shownMs = 0.0f;
+    };
+    std::deque<LatencySample> m_Latency;
+    std::ofstream m_LiveLog;
+    Clock::time_point m_LiveLogStart{}, m_LiveLogFlushed{};
 
     DeformableModel* m_Model = nullptr;
     std::string m_MeshPath;

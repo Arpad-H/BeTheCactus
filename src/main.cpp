@@ -243,13 +243,19 @@ int main(int argc, char** argv) {
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
     std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip
-    // mocopi's live stream: --mocopi-record and --mocopi-check run headless
+    // mocopi's live stream: --live listens in the window; --mocopi-record and --mocopi-check run headless
+    bool live = false;
+    std::string liveRecording;          // --record: with --live, record the session to <base>.mcap and <base>.csv
     std::string mocopiCheck;
-    MocopiRecordOptions recordOptions;
+    MocopiRecordOptions recordOptions;  // also --live's port and address
     const std::vector<std::string> args = utf8Arguments(argc, argv);
     for (int i = 1; i < argc; ++i) {
         const std::string& arg = args[i];
-        if (arg == "--mocopi-record" && i + 1 < argc) {
+        if (arg == "--live") {
+            live = true;
+        } else if (arg == "--record" && i + 1 < argc) {
+            liveRecording = args[++i];
+        } else if (arg == "--mocopi-record" && i + 1 < argc) {
             recordOptions.path = args[++i];
         } else if (arg == "--mocopi-check" && i + 1 < argc) {
             mocopiCheck = args[++i];
@@ -378,6 +384,10 @@ int main(int argc, char** argv) {
         if (playOptions.followTurns) mocap.setIgnoreTurns(false);
         if (!guiClip.empty() && !App.startMocap(guiClip, error))
             std::cerr << "Cannot play " << guiClip << ": " << error << std::endl;
+        if (live && !mocap.startLive(recordOptions.port, error, recordOptions.address))
+            std::cerr << "Cannot listen for mocopi: " << error << std::endl;
+        else if (live && !liveRecording.empty() && !mocap.startLiveRecording(liveRecording, error))
+            std::cerr << "Cannot record to " << liveRecording << ": " << error << std::endl;
     }
 
 
@@ -412,6 +422,7 @@ int main(int argc, char** argv) {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         glfwSwapBuffers(window);
+        App.mocap().framePresented();  // the latency of a live frame ends here
     }
     App.end();
     ImGui_ImplOpenGL3_Shutdown();
