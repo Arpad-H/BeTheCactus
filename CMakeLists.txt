@@ -39,6 +39,7 @@ set(ARAP_SOURCES
     src/Metrics.cpp
     src/MocapBinding.cpp
     src/MocapDriver.cpp
+    src/MocopiPacket.cpp
     src/Model.cpp
     src/ModelFactory.cpp
     src/Playback.cpp
@@ -76,6 +77,7 @@ set(ARAP_HEADERS
     src/Metrics.h
     src/MocapBinding.h
     src/MocapDriver.h
+    src/MocopiPacket.h
     src/Model.h
     src/ModelFactory.h
     src/Playback.h
