@@ -169,6 +169,41 @@ Open points:
 - Setup: mocopi and BVH Sender only send to an IPv4 address and `localhost` is not supported, so even on one PC use its network address; allow UDP 12351 through the Windows firewall.
 - Done when: BVH Sender and the file player agree, and the live suit drives the cactus.
 
+Result (2026-12-07, branch `mocap/5-live-mocopi`): BVH Sender and the file player agree. The live suit has not been tried yet. `--eval` output unchanged after every commit.
+
+Parser decision: our own small parser (`MocopiPacket`), not Sony's Motion Serializer. The serializer reads and writes the same "sony motion format" boxes (format name and version 1 match), but it is a byte-level library without network code, built from Visual Studio, Xcode and NDK projects. Its C API returns arrays that the caller must free, and it offers no function to free them. Our parser follows the serializer's layout and the community notes, finds each box by its tag, and so reads three layouts: Sony's serializer (with UTC time and timecode), BVH Sender's (UTC time, no timecode) and the older community one (no UTC time, the time possibly in milliseconds).
+
+What was built:
+- **Receiver** (`MocopiReceiver`). A thread on UDP port 12351 keeps the newest frame and the newest skeleton definition, and counts lost, late, repeated and invalid packets. It can write every packet with its arrival time to a recording (`.mcap`).
+- **Live drive.** A Live section in the Motion capture window, and `--live`. The stream replaces the clip as soon as its skeleton definition arrives. The definition's T-pose is the reference pose until Calibrate. Each new frame is solved once; without frames the mesh keeps the last pose and settles. Record writes the session and the latency of every frame shown.
+- **Tools.** `--mocopi-record` records without a window. `--mocopi-check` describes a recording, and with the BVH file that was streamed it works out units and axes and compares every joint of every frame.
+- **Recorded sessions as clips** (`MocopiClip`). A `.mcap` plays wherever a BVH file does.
+
+Checks:
+- **Unit test** of the parser (scratch, not in the repository). It covers packets in Sony's and the older layout, the one real `tran` box quoted in the `mocopi_parser` crate's tests, and truncated and malformed packets.
+- **Synthetic streams.** A Python sender (scratch) streamed `Sample.BVH` in several forms. `--mocopi-check` passed each of them:
+  - with 1 % of the frames dropped and 3 junk packets: the checker counted the junk as invalid and found the 35 missing frames;
+  - mirrored in X, in the older layout and in centimetres: found as a mirror image, 1 unit = 1 cm;
+  - over UDP on one computer.
+- **Live in the window** with that sender (60 Hz display, the default libigl variant, 10 iterations): 2196 of 2200 frames shown. From arrival to the display took 24 ms on average (95 %: 31 ms, at most 44 ms), until solved 12 ms, the solve 4.5 ms. The window's own recording also passed the check.
+- **Recorded sessions.** A clean recording of `Sample.BVH`, played with `--play`, gave the same per-frame metrics as the BVH in all 3067 frames. The only differences were float rounding in the last printed digit, which made 4 near-ties pick another vertex as the largest jump. BVH playback gave exactly the same CSV as before the change.
+- **BVH Sender** (v1.0.5) streamed `Sample.BVH` to the computer's own Wi-Fi address while the window recorded. 2314 frames arrived in 46 s, none lost, late or invalid, and every frame matched the file: positions within 0.00006 cm, turns within 0.00004°. With the same settings as above, from arrival to the display took 25 ms on average (95 %: 33 ms, at most 41 ms), until solved 13.5 ms, the solve 4.8 ms. Eigen would save about 3 ms of that (step 3: 1.5 against 4.1 ms per frame). 2308 frames were shown; 6 were replaced by a newer frame before the next image.
+
+What the stream looks like (BVH Sender; also in the facts at the end):
+- Metres, and the same axes as the BVH file. The checker and the driver's axis detection need no change.
+- 50 frames per second (median arrival interval 20.0 ms, 95 % within 22.2 ms). Frame numbers start at 1. Every frame of the file comes, in order.
+- `time` is a float32 in seconds (0.02 per frame), `uttm` the sender's UTC time in seconds (float64). There is no `tmcd` timecode, so a frame is 1591 bytes (Sony's serializer: 1605).
+- A skeleton definition every 3 s, always the same, with identity rotations: a T-pose, as in the file's first frame.
+
+Setup notes:
+- The first time the app listened on all addresses, Windows asked about the firewall. The rule it made allows UDP and TCP for the app in the network profile chosen, here Public, which is what Windows calls an untrusted Wi-Fi. Sending to the computer's Wi-Fi address from the same computer then worked.
+- If nothing arrives, check first that the sender actually runs and sends. The Live section shows "Nothing received yet" until the first packet.
+
+Open points:
+- **The live suit.** It still needs a test: the mocopi app sending to the computer over Wi-Fi, the mesh following, and the latency measured with Record.
+- **Calibration.** With BVH Sender, the definition's T-pose fits the motion. With the suit, check whether it fits the player or whether the player should stand in a T-pose and press Calibrate. Aim groups depend little on the reference pose.
+- **Latency over Wi-Fi.** On one computer the network adds almost nothing: arrival was 0.23 ms (median) behind the sender's UTC clock. Over Wi-Fi, the phone's clock and the computer's differ, so only the spread of the arrival times can be measured.
+
 ### Step 6: game and study baseline (L)
 - Game: a wall with a hole moves toward the cactus, with several hole shapes. Score = share of the cactus inside the hole when the wall passes (first projected vertices; a silhouette mask if that feels wrong).
 - LBS condition: blend the same per-joint transforms with weights computed from the painted groups (`igl::harmonic`; libigl is already linked). Same binding and same input, so the comparison is fair.
@@ -179,7 +214,7 @@ Open points:
 - Pilot with a few players and check the logs before the questionnaire study. Ask early whether the study needs ethics approval.
 
 ## Decisions for later
-- Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it.
+- Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it. Since step 5, Record in the Live section saves a session as a `.mcap` that plays like a BVH clip.
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
 - Which joints besides head and hands drive the cactus (for example the torso bending the trunk).
 - How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
@@ -192,9 +227,15 @@ One branch per step, cut from `main`; one commit per item; a Release rebuild aft
 - Skeleton: 27 joints: 0 `root`, 1–7 `torso_1`…`torso_7`, 8 `neck_1`, 9 `neck_2`, 10 `head`, 11–14 `l_shoulder`, `l_up_arm`, `l_low_arm`, `l_hand`, 15–18 the same for `r_`, 19–22 `l_up_leg`, `l_low_leg`, `l_foot`, `l_toes`, 23–26 the same for `r_` ([technical specifications](https://www.sony.co.jp/en/Products/mocopi-dev/en/documents/Home/TechSpec.html)).
 - Streaming: transfer format "mocopi (UDP)", default port 12351, IPv4 only, no `localhost`, not encrypted ([sending data](https://www.sony.co.jp/en/Products/mocopi-dev/en/documents/ReceiverPlugin/SendData.html)).
 - BVH Sender (v1.0.5, Windows and macOS) streams BVH files recorded by the mocopi app; the Windows package includes `Sample.BVH` ([BVH Sender](https://www.sony.co.jp/en/Products/mocopi-dev/en/documents/ReceiverPlugin/BVHSender/AboutApp.html), [downloads](https://www.sony.co.jp/en/Products/mocopi-dev/en/downloads/DownloadInfo.html)).
-- [sony/mocopi-motion-serializer](https://github.com/sony/mocopi-motion-serializer): open source since 2025-12-18, Apache-2.0. Its README does not say whether it decodes the live UDP packets.
+- [sony/mocopi-motion-serializer](https://github.com/sony/mocopi-motion-serializer): open source since 2025-12-18, Apache-2.0. It reads and writes the "sony motion format" boxes of the live stream but has no network code (see step 5).
 - The packet layout is documented by community receivers: [seagetch/mcp-receiver](https://github.com/seagetch/mcp-receiver), [ousttrue/ipocom](https://github.com/ousttrue/ipocom), [mocopi_parser](https://docs.rs/crate/mocopi_parser/latest).
 - Not stated on Sony's pages: axis convention and handedness, units, frame rate. `Sample.BVH` shows them (checked in step 3):
   - Y up, centimetres, 50 fps (frame time 0.02 s); the character faces +Z with its left at +X.
   - Every joint has 6 channels. The position channels repeat the offsets, so they replace the offsets (adding them would double every bone).
   - The first frame is a T-pose.
+- The live stream, as BVH Sender sent `Sample.BVH` (checked 2026-12-07 in step 5):
+  - Bone ids 0–26 as in the skeleton above. Each bone has a rotation (quaternion x, y, z, w) and a position relative to its parent; the root's are global.
+  - Metres, and the same axes as the file.
+  - 50 fps. Frame numbers start at 1, and every frame of the file comes in order.
+  - Frames carry `fnum`, `time` (float32 seconds) and `uttm` (UTC seconds, float64), but no `tmcd`: 1591 bytes per frame.
+  - A skeleton definition (1821 bytes) every 3 s, the same each time, with identity rotations (a T-pose).
