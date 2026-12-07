@@ -47,16 +47,18 @@ void UIManager::scanAssetDirectory() {
         }
     }
 
-    // Motion clips are listed from assets/mocap/ if that folder exists (mocopi writes ".BVH").
-    m_BvhFiles.clear();
+    // Motion clips are listed from assets/mocap/ if that folder exists (mocopi writes ".BVH"), with
+    // recorded streams (.mcap).
+    m_ClipFiles.clear();
     std::error_code ec;
     for (const auto &entry: std::filesystem::directory_iterator(utf8ToPath(assetPath("mocap")), ec)) {
         std::string extension = pathToUtf8(entry.path().extension());
         std::transform(extension.begin(), extension.end(), extension.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (entry.is_regular_file(ec) && extension == ".bvh") m_BvhFiles.push_back(pathToUtf8(entry.path().filename()));
+        if (entry.is_regular_file(ec) && (extension == ".bvh" || extension == ".mcap"))
+            m_ClipFiles.push_back(pathToUtf8(entry.path().filename()));
     }
-    std::sort(m_BvhFiles.begin(), m_BvhFiles.end());
+    std::sort(m_ClipFiles.begin(), m_ClipFiles.end());
 }
 
 void UIManager::showModelSelection() {
@@ -233,20 +235,20 @@ void UIManager::showMocapWindow() {
     // ---- clip
     ImGui::SeparatorText("Clip");
     if (mocap.hasClip()) {
-        const BvhClip &clip = *mocap.clip();
+        const MotionClip &clip = *mocap.clip();
         ImGui::TextWrapped("%s: %d joints, %d frames at %.0f fps (%.1f s)",
                            pathToUtf8(utf8ToPath(mocap.clipPath()).filename()).c_str(), clip.skeleton().size(),
                            clip.frameCount(), 1.0 / clip.frameTime(), clip.duration());
     } else {
         ImGui::TextDisabled("No clip loaded");
     }
-    if (!m_BvhFiles.empty() && ImGui::BeginCombo("assets/mocap", "Choose a clip")) {
-        for (const std::string &file: m_BvhFiles)
+    if (!m_ClipFiles.empty() && ImGui::BeginCombo("assets/mocap", "Choose a clip")) {
+        for (const std::string &file: m_ClipFiles)
             if (ImGui::Selectable(file.c_str())) loadClip(assetPath("mocap/" + file));
         ImGui::EndCombo();
     }
     ImGui::SetNextItemWidth(-60);
-    ImGui::InputTextWithHint("##clip", "path to a .bvh file", m_ClipPath, sizeof m_ClipPath);
+    ImGui::InputTextWithHint("##clip", "path to a .bvh or .mcap file", m_ClipPath, sizeof m_ClipPath);
     ImGui::SameLine();
     if (ImGui::Button("Load##clip") && m_ClipPath[0] != '\0') loadClip(m_ClipPath);
 
@@ -260,7 +262,7 @@ void UIManager::showMocapWindow() {
     // ---- player (while the clip is the source)
     if (mocap.hasClip() && !mocap.live()) {
         BvhPlayer &player = mocap.player();
-        const BvhClip &clip = *mocap.clip();
+        const MotionClip &clip = *mocap.clip();
         if (ImGui::Button(player.playing() ? "Pause" : "Play", ImVec2(60, 0))) {
             if (player.playing()) player.pause();
             else player.play();

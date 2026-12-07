@@ -15,7 +15,7 @@
 //   their axis instead of adding to it. mocopi writes position channels for every joint, filled with
 //   the OFFSET values, so adding them would double every bone.
 // - End Sites are read but not kept.
-class BvhClip {
+class BvhClip : public MotionClip {
 public:
     // Reads a file (UTF-8 path). On failure returns false, leaves the clip empty and describes the
     // problem in 'error', with the line number where the file is malformed.
@@ -23,15 +23,12 @@ public:
     // The same for the contents of a file.
     bool parse(const std::string& text, std::string& error);
 
-    bool empty() const { return m_Frames == 0; }
-    const Skeleton& skeleton() const { return m_Skeleton; }
-    int frameCount() const { return m_Frames; }
-    float frameTime() const { return m_FrameTime; }  // seconds per frame
-    double duration() const { return m_Frames * static_cast<double>(m_FrameTime); }
+    const Skeleton& skeleton() const override { return m_Skeleton; }
+    int frameCount() const override { return m_Frames; }
+    float frameTime() const override { return m_FrameTime; }
 
-    // Forward kinematics: global rotation and position of every joint at 'frame' (clamped to the
-    // clip). An empty clip gives an empty pose.
-    void computePose(int frame, Pose& pose) const;
+    void computePose(int frame, Pose& pose) const override;
+    void referencePose(Pose& pose) const override { computePose(0, pose); }
 
 private:
     enum class Channel : unsigned char { XPosition, YPosition, ZPosition, XRotation, YRotation, ZRotation };
@@ -55,11 +52,11 @@ private:
 // The clip must outlive the player or be replaced with setClip().
 class BvhPlayer : public PoseSource {
 public:
-    explicit BvhPlayer(const BvhClip* clip = nullptr) { setClip(clip); }
+    explicit BvhPlayer(const MotionClip* clip = nullptr) { setClip(clip); }
 
     // Starts at frame 0, paused.
-    void setClip(const BvhClip* clip);
-    const BvhClip* clip() const { return m_Clip; }
+    void setClip(const MotionClip* clip);
+    const MotionClip* clip() const { return m_Clip; }
 
     const Skeleton& skeleton() const override;
     const Pose& pose() const override { return m_Pose; }
@@ -77,7 +74,7 @@ public:
     double time() const { return m_Time; }
 
 private:
-    const BvhClip* m_Clip = nullptr;
+    const MotionClip* m_Clip = nullptr;
     Pose m_Pose;
     double m_Time = 0.0;  // seconds since the start of the clip
     int m_Frame = -1;

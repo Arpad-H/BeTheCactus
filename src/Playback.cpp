@@ -45,7 +45,7 @@ double percentile(std::vector<double> values, double p) {
 }
 
 void printSetup(const MocapDriver& driver, const DeformableModel& model, const std::string& meshPath) {
-    const BvhClip& clip = *driver.clip();
+    const MotionClip& clip = *driver.clip();
     const MocapBinding& b = driver.binding();
     std::printf("Clip:    %s: %d joints, %d frames at %.1f fps (%.1f s)\n",
                 pathToUtf8(utf8ToPath(driver.clipPath()).filename()).c_str(), clip.skeleton().size(),
@@ -143,7 +143,7 @@ int runPlayback(const PlaybackOptions& options) {
         }
 
         driver.setActive(true);
-        const BvhClip& clip = *driver.clip();
+        const MotionClip& clip = *driver.clip();
         const int frames = options.frames > 0 ? std::min(options.frames, clip.frameCount()) : clip.frameCount();
         const std::vector<Vector> rest = model->restPositions();
         Vector lo = rest[0], hi = rest[0];

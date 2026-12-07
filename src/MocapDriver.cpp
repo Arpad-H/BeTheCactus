@@ -1,6 +1,7 @@
 #include "MocapDriver.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -11,6 +12,7 @@
 
 #include "AssetPath.h"
 #include "DeformableModel.h"
+#include "MocopiClip.h"
 #include "MocopiReceiver.h"
 
 namespace {
@@ -59,13 +61,24 @@ MocapDriver::~MocapDriver() = default;
 // ---------------------------------------------------------------- source
 
 bool MocapDriver::loadClip(const std::string& utf8Path, std::string& error) {
-    auto clip = std::make_unique<BvhClip>();
-    if (!clip->load(utf8Path, error)) return false;
+    std::string extension = pathToUtf8(utf8ToPath(utf8Path).extension());
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::unique_ptr<MotionClip> clip;
+    if (extension == ".mcap") {
+        auto recorded = std::make_unique<MocopiClip>();
+        if (!recorded->load(utf8Path, error)) return false;
+        clip = std::move(recorded);
+    } else {
+        auto bvh = std::make_unique<BvhClip>();
+        if (!bvh->load(utf8Path, error)) return false;
+        clip = std::move(bvh);
+    }
     m_Player.setClip(clip.get());
     m_Clip = std::move(clip);
     m_ClipPath = utf8Path;
     if (m_LiveReady) return true;  // the stream stays the source; the clip drives once it stops
-    m_Clip->computePose(0, m_ReferencePose);
+    m_Clip->referencePose(m_ReferencePose);
     sourceChanged();
     return true;
 }
@@ -601,7 +614,7 @@ void MocapDriver::prepare() {
 
     if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) {
         if (m_LiveReady) m_ReferencePose = m_LiveSkeleton.rest;
-        else m_Clip->computePose(0, m_ReferencePose);
+        else m_Clip->referencePose(m_ReferencePose);
     }
     Eigen::Matrix3f referenceHeading = Eigen::Matrix3f::Identity();
     toBodyFrame(m_ReferencePose, referenceHeading, m_RefPositions, m_RefRotations);

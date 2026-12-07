@@ -228,7 +228,7 @@ void BvhClip::computePose(int frame, Pose& pose) const {
 
 // ---------------------------------------------------------------- player
 
-void BvhPlayer::setClip(const BvhClip* clip) {
+void BvhPlayer::setClip(const MotionClip* clip) {
     m_Clip = clip;
     m_Time = 0.0;
     m_Playing = false;

@@ -40,11 +40,12 @@ public:
     MocapDriver();
     ~MocapDriver();
 
-    // ---- motion source: a BVH clip
-    // Keeps the previous clip on failure. The reference pose becomes the clip's first frame.
+    // ---- motion source: a clip, a BVH file or a recorded mocopi stream (.mcap, see startLiveRecording)
+    // Keeps the previous clip on failure. The reference pose becomes the clip's: a BVH file's first frame,
+    // a recorded stream's skeleton definition (a T-pose, as it was live).
     bool loadClip(const std::string& utf8Path, std::string& error);
     bool hasClip() const { return m_Clip && !m_Clip->empty(); }
-    const BvhClip* clip() const { return m_Clip.get(); }
+    const MotionClip* clip() const { return m_Clip.get(); }
     const std::string& clipPath() const { return m_ClipPath; }
     BvhPlayer& player() { return m_Player; }
     const BvhPlayer& player() const { return m_Player; }
@@ -171,7 +172,7 @@ private:
                      std::vector<Eigen::Matrix3f>& rotations) const;
     void computeTargets(const Pose& pose);
 
-    std::unique_ptr<BvhClip> m_Clip;
+    std::unique_ptr<MotionClip> m_Clip;
     std::string m_ClipPath;
     BvhPlayer m_Player;
 

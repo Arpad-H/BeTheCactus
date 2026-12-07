@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
     EvalOptions evalOptions;
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
-    std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip
+    std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip (.bvh, or a recorded stream .mcap)
     // mocopi's live stream: --live listens in the window; --mocopi-record and --mocopi-check run headless
     bool live = false;
     std::string liveRecording;          // --record: with --live, record the session to <base>.mcap and <base>.csv

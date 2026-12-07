@@ -47,7 +47,7 @@ protected:
     ImTextureID showWireframeIconID;
 
     std::vector<std::string> g_ObjFiles;
-    std::vector<std::string> m_BvhFiles;   // .bvh files in assets/mocap/
+    std::vector<std::string> m_ClipFiles;  // .bvh and .mcap files in assets/mocap/
     char m_ClipPath[1024] = "";
     char m_BindingPath[1024] = "";
     std::string m_MocapMessage;            // result of the last load or save
