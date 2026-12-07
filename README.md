@@ -95,11 +95,11 @@ By default the benchmark runs all four variants on `cactus.obj` for 120 frames, 
 
 ## Motion capture
 
-A motion clip can drive the mesh without a rig. A *binding* gives each driving joint one group of vertices and locks the bottom of the mesh; ARAP deforms everything in between. Clips are BVH files. So far they have been tested with clips recorded by Sony mocopi.
+Motion capture can drive the mesh without a rig. A *binding* gives each driving joint one group of vertices and locks the bottom of the mesh; ARAP deforms everything in between. The motion comes from a clip (a BVH file or a recorded mocopi session) or live from Sony mocopi (see [Live mocopi](#live-mocopi)). So far all clips were recorded with mocopi.
 
 ### In the window
 
-`ARAP-Visualizer eigen --bvh path/to/clip.bvh` opens the window with the clip playing. Otherwise, load a clip in the "Motion capture" window: pick one from the `assets/mocap/` list (any BVH files you put in that folder), or type a path and press **Load**.
+`ARAP-Visualizer eigen --bvh path/to/clip.bvh` opens the window with the clip playing. Otherwise, load a clip in the "Motion capture" window: pick one from the `assets/mocap/` list (any BVH files and recorded sessions, `.mcap`, that you put in that folder), or type a path and press **Load**.
 
 - **Drive the mesh** switches between the clip and the gizmo. While the clip drives the mesh, the gizmo, the box selection and the "Mark Vertex Actions" buttons are off. `r` ends it.
 - **Play**/**Pause**, **Loop** and the **Frame** slider control the clip. **Calibrate** makes the pose shown now the reference pose: in that pose the mesh has its rest shape, except for aim groups, which always point along their limb. A newly loaded clip uses its first frame.
@@ -107,7 +107,7 @@ A motion clip can drive the mesh without a rig. A *binding* gives each driving j
 - **Mirror** and **Anatomical** set the mapping. With Mirror, the player's left hand moves the arm on the left of the screen, as in a mirror. With Anatomical it moves the mesh's own left arm, which is on the right of the screen. Switching gives each group the matching joint on the other side of the body (an aim group's start joint too), so each arm keeps its vertices.
 - **Ignore body turns** measures the motion in the body's own frame, so the mesh does not swing round when the player turns. **Scale** multiplies the automatic motion scale.
 - **Binding** lists the locked vertices and the groups in their colours, with the tools to paint them (see [Painting a binding](#painting-a-binding)). **Automatic** rebuilds the default binding and **Clear** empties it. **Save** and **Load** write and read a binding file (by default `<mesh>.binding.txt` next to the mesh). While the binding has edits that are not saved, "(changed, not saved)" shows, and **Automatic**, **Clear** and **Load** ask before they replace it.
-- **Show skeleton** draws the clip's skeleton beside the mesh, scaled and mapped the way the binding uses it.
+- **Show skeleton** draws the skeleton of the clip or the live stream beside the mesh, scaled and mapped the way the binding uses it.
 
 ### Painting a binding
 
@@ -142,9 +142,35 @@ This suits the cactus; other meshes need their own binding, painted in the windo
 
 The cactus's arms used to follow the hands with **move**. When the player lowered their arms, the hands' displacement pulled the arm tips into the trunk and the arms looped around it. With **aim**, lowered arms hang at the cactus's sides. When the player's hands cross in front of the body, the arms still cross the trunk, because they point where the player's arms point.
 
+### Live mocopi
+
+The mocopi app sends the motion over UDP. Sony's BVH Sender sends a recorded BVH file the same way, which is useful for tests without the sensors. To receive the stream:
+
+1. In the Live section of the "Motion capture" window, press **Listen** (port 12351 by default), or start the app with `ARAP-Visualizer eigen --live`. The first time, Windows asks whether the app may receive from the network: allow it for the kind of network you are on. Windows calls an untrusted Wi-Fi "Public".
+2. In the mocopi app or BVH Sender, choose the transfer format **mocopi (UDP)**, this computer's IPv4 address and the same port. The Live section shows the address. `localhost` and `127.0.0.1` do not work there, even when the sender runs on the same computer.
+3. As soon as the stream's skeleton definition arrives, the stream replaces the clip and **Drive the mesh** switches on (unless a paint tool is on). The stream's T-pose is the reference pose until you press **Calibrate**, which makes the pose shown now the reference pose. **Stop** gives the clip back.
+
+The Live section also shows:
+
+- the stream's state: nothing received yet, waiting for the skeleton definition, the frame rate and the sender, or how long no frame has come. Without frames the mesh keeps the last pose and settles.
+- the frames received, lost and invalid. The tooltip adds the skeleton definitions, the late or repeated frames and the frames replaced before they were shown.
+- the time from a frame's arrival until its image went to the display, mean and maximum over the last 2 seconds. The tooltip adds the time until the solve.
+
+Each new frame gets one solve with **Iterations / frame**. When two frames arrive within one display frame, only the newer one is solved.
+
+**Record** writes the session to `mocopi-<date>-<time>.mcap` in the working folder, and a `.csv` file with one line per frame shown: `frame,arrival_s,solved_ms,shown_ms,solve_ms` (the times from arrival until solved and until shown, and the solve time). A recorded session plays like a BVH clip: with `--bvh` or `--play`, in the clip field, or from `assets/mocap/`. Its reference pose is the stream's T-pose, as it was live.
+
+Options:
+
+- `--live` listens from the start. `--port N` (default 12351) and `--bind address` (default `0.0.0.0`, every address of the computer) set where. `--record base` records the session to `base.mcap` and `base.csv`.
+- `--mocopi-record file.mcap` records the stream without a window. It waits up to `--wait` seconds (default 600) for the first packet, then records for `--seconds` (default 30), and stops early once nothing has come for 5 seconds.
+- `--mocopi-check file.mcap` describes a recording: packet layouts, frame numbers, arrival times and the skeleton definitions. With `--bvh clip.bvh`, the file that BVH Sender streamed, it also works out the stream's units and axes, matches every received frame with a frame of the file and compares every joint. It reports PASS if all positions agree within 0.1 units of the file and all rotations within 0.1 degrees.
+
+BVH Sender streaming `Sample.BVH` on the same computer (60 Hz display, the default libigl variant, 10 iterations per frame): every received frame matched the file. From a frame's arrival to the display took 25 ms on average, 33 ms for 95 % of the frames and 41 ms at most. The solve took 5 ms of that; the Eigen variant solves about three times faster.
+
 ### Headless playback
 
-`ARAP-Visualizer --play clip.bvh` plays the whole clip without a window, one solve per frame, with every variant (or only the one named) on `cactus.obj` (or the mesh named). It prints the setup and one line per variant:
+`ARAP-Visualizer --play clip.bvh` (or a recorded session, `.mcap`) plays the whole clip without a window, one solve per frame, with every variant (or only the one named) on `cactus.obj` (or the mesh named). It prints the setup and one line per variant:
 
 - the solve time per frame: mean, 95th percentile and maximum. The first frame includes the factorization and is printed separately.
 - the range of the volume, and the isometric and conformal errors (mean and maximum), relative to the rest pose.
@@ -189,7 +215,7 @@ pivot 196 197 198 ...
 
 Joint names are matched exactly first, then ignoring case and a `namespace:` prefix. For the root, the hands, the arms and the shoulders, common names from other skeletons (`Hips`, `LeftHand`, `RightArm`, ...) and mocopi's names also match each other.
 
-### mocopi clips
+### mocopi data
 
 Sony's BVH Sender download includes a `Sample.BVH` recorded with mocopi. Its license is not stated, so it is not in this repository. That clip shows these conventions:
 
@@ -197,6 +223,15 @@ Sony's BVH Sender download includes a `Sample.BVH` recorded with mocopi. Its lic
 - Y up, centimetres, 50 frames per second. The character faces +Z with its left side at +X.
 - Every joint has six channels. The position channels repeat the joint offsets: they replace the offsets instead of adding to them.
 - The first frame is a T-pose, and it is the default reference pose. The second frame already jumps into the recorded motion, so `--play` counts jumps from frame 2 on.
+
+The live stream, as BVH Sender sent `Sample.BVH`:
+
+- The same joints, numbered 0 to 26 in the order above, and the same axes as the file, but in metres.
+- A skeleton definition every 3 seconds: each bone's parent and its transform in the T-pose.
+- One packet per frame at 50 fps, with the frame number, the sender's time in seconds and its UTC time. The rotation and position of every bone are relative to its parent; the root's are global.
+- Every frame of the file, in order, numbered from 1. The packets carry no timecode. Sony's open-source serializer also writes one, and community receivers describe an older layout with the time in milliseconds and no UTC time. The parser finds each field by its tag, so it reads all three layouts. The app goes by the frame numbers and arrival times, not the sender's time.
+
+A recording (`.mcap`) is the text line `mocopi capture 1` followed by every received packet, unchanged, each preceded by its arrival time in seconds since the recording started (float64) and its size in bytes (uint32), both little-endian.
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil
