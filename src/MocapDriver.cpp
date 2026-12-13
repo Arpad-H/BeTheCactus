@@ -22,6 +22,7 @@ const int kSettleBudget = 300;         // iterations spent settling a paused pos
 const float kSettleTolerance = 1e-4f;  // settled: no vertex moved more than this fraction of the diagonal
 const auto kLiveStall = std::chrono::milliseconds(100);  // no frame for this long: the stream pauses, the mesh settles
 const auto kLatencyWindow = std::chrono::seconds(2);
+const int kLeadSteps = 20;             // settleAt(): steps from the reference pose to the wanted one
 
 Eigen::Vector3f axisVector(SourceAxis axis) {
     switch (axis) {
@@ -282,6 +283,19 @@ bool MocapDriver::loadBinding(const std::string& utf8Path, std::string& error) {
     return true;
 }
 
+bool MocapDriver::follow(const MocapDriver& other) {
+    if (!m_Model || m_Model->mergedVertexCount() != other.m_Binding.vertexCount) return false;
+    m_Binding = other.m_Binding;
+    m_BindingEdited = other.m_BindingEdited;
+    m_BindingOrigin = other.m_BindingOrigin;
+    m_SavedBindingProblem.clear();
+    if (hasClip() && m_ClipPath == other.m_ClipPath && !other.m_LiveReady && !other.m_ReferencePose.empty())
+        m_ReferencePose = other.m_ReferencePose;
+    prepare();
+    if (m_Active) applyConstraints();
+    return true;
+}
+
 bool MocapDriver::saveBinding(const std::string& utf8Path, std::string& error) {
     if (!m_Binding.save(utf8Path, error)) return false;
     m_BindingEdited = false;
@@ -494,14 +508,18 @@ bool MocapDriver::update(float dt) {
     if (moving || m_SettleLeft <= 0) return false;
 
     // paused (or the stream sends nothing): keep iterating towards the same targets until the pose stops changing
+    m_SettleLeft -= m_Iterations;
+    if (solveStep() < kSettleTolerance * m_Diagonal) m_SettleLeft = 0;
+    return true;
+}
+
+float MocapDriver::solveStep() {
     const std::vector<Vector> before = m_Model->currentPositions();
     m_Model->solveWithTargets(m_Handles, m_Targets);
-    m_SettleLeft -= m_Iterations;
     const std::vector<Vector>& now = m_Model->currentPositions();
-    float maxStep = 0.0f;
-    for (std::size_t i = 0; i < now.size(); ++i) maxStep = std::max(maxStep, (now[i] - before[i]).length());
-    if (maxStep < kSettleTolerance * m_Diagonal) m_SettleLeft = 0;
-    return true;
+    float largest = 0.0f;
+    for (std::size_t i = 0; i < now.size(); ++i) largest = std::max(largest, (now[i] - before[i]).length());
+    return largest;
 }
 
 bool MocapDriver::applyPose(const Pose& pose) {
@@ -510,8 +528,34 @@ bool MocapDriver::applyPose(const Pose& pose) {
     return m_Model->solveWithTargets(m_Handles, m_Targets);
 }
 
+bool MocapDriver::settleAt(const Pose& pose) {
+    if (!m_Active || !m_Ready || static_cast<int>(pose.positions.size()) != source()->size()) return false;
+    std::vector<Eigen::Vector3f> positions;
+    std::vector<Eigen::Matrix3f> rotations;
+    toBodyFrame(pose, m_Heading, positions, rotations);
+    m_Model->resetPositions();
+    m_BodyPositions.resize(positions.size());
+    m_BodyRotations.resize(positions.size());
+    for (int step = 1; step <= kLeadSteps; ++step) {
+        const float t = static_cast<float>(step) / kLeadSteps;
+        for (std::size_t j = 0; j < positions.size(); ++j) {
+            m_BodyPositions[j] = (1.0f - t) * m_RefPositions[j] + t * positions[j];
+            m_BodyRotations[j] = Eigen::Quaternionf(m_RefRotations[j]).slerp(t, Eigen::Quaternionf(rotations[j])).toRotationMatrix();
+        }
+        computeBodyTargets();
+        m_Model->solveWithTargets(m_Handles, m_Targets);
+    }
+    for (int left = kSettleBudget; left > 0; left -= m_Iterations)
+        if (solveStep() < kSettleTolerance * m_Diagonal) break;
+    return true;
+}
+
 void MocapDriver::computeTargets(const Pose& pose) {
     toBodyFrame(pose, m_Heading, m_BodyPositions, m_BodyRotations);
+    computeBodyTargets();
+}
+
+void MocapDriver::computeBodyTargets() {
     const float s = motionScale();
     std::size_t k = 0;
     for (const DrivenGroup& group : m_Groups) {

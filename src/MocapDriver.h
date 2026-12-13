@@ -88,6 +88,10 @@ public:
     bool loadBinding(const std::string& utf8Path, std::string& error);
     bool saveBinding(const std::string& utf8Path, std::string& error);
     std::string defaultBindingPath() const;  // next to the mesh: <name>.binding.txt
+    const std::string& meshPath() const { return m_MeshPath; }
+    // Drives this driver's mesh the way 'other' drives the same mesh: its binding with all edits and, if
+    // both play the same clip, its reference pose. False if the meshes differ.
+    bool follow(const MocapDriver& other);
     // True after any change to the binding, until it is saved, loaded or made automatically.
     bool bindingEdited() const { return m_BindingEdited; }
 
@@ -128,6 +132,9 @@ public:
     bool update(float dt);
     // Headless playback: solves once for this pose, whether or not the driver is active.
     bool applyPose(const Pose& pose);
+    // Solves for this pose until the mesh has settled, whatever pose it had before: from the rest pose, the
+    // joints are led there in small steps, so that the mesh arrives as it would with a moving player.
+    bool settleAt(const Pose& pose);
 
     // ---- state for the GUI and the playback report
     bool hasSource() const { return source() != nullptr; }  // the live stream or a clip
@@ -178,6 +185,8 @@ private:
     void toBodyFrame(const Pose& pose, Eigen::Matrix3f& heading, std::vector<Eigen::Vector3f>& positions,
                      std::vector<Eigen::Matrix3f>& rotations) const;
     void computeTargets(const Pose& pose);
+    void computeBodyTargets();  // the targets for m_BodyPositions and m_BodyRotations
+    float solveStep();          // one solve towards the targets; returns the largest move of a vertex
 
     std::unique_ptr<MotionClip> m_Clip;
     std::string m_ClipPath;

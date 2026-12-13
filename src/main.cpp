@@ -8,6 +8,7 @@
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
 #include "Bench.h"
+#include "GameRun.h"
 #include "MeshTools.h"
 #include "Metrics.h"
 #include "ModelFactory.h"
@@ -290,6 +291,10 @@ int main(int argc, char** argv) {
             playOptions.clip = args[++i];
         } else if (arg == "--bvh" && i + 1 < argc) {
             guiClip = args[++i];
+        } else if (arg == "--game" && i + 1 < argc) {
+            playOptions.level = args[++i];
+        } else if (arg == "--wall-images" && i + 1 < argc) {
+            playOptions.imageDir = args[++i];
         } else if (arg == "--frames" && i + 1 < argc) {
             const int frames = std::atoi(args[++i].c_str());
             benchOptions.frames = std::max(2, frames);
@@ -381,7 +386,7 @@ int main(int argc, char** argv) {
         int exitCode = 0;
         if (isEvalMode) runEvaluation(selectedType, evalOptions);
         if (isBenchMode) runBenchmark(benchOptions);
-        if (isPlayMode) exitCode = runPlayback(playOptions);
+        if (isPlayMode) exitCode = playOptions.level.empty() ? runPlayback(playOptions) : runGame(playOptions);
         if (isMeshMode) exitCode = runMeshTool(meshOptions);
         glfwTerminate();
         return exitCode;
@@ -402,12 +407,7 @@ int main(int argc, char** argv) {
         MocapDriver& mocap = App.mocap();
         std::string error;
         mocap.setIterationsPerFrame(playOptions.iterations);
-        if (!playOptions.bindingPath.empty() && !mocap.loadBinding(playOptions.bindingPath, error))
-            std::cerr << "Cannot use the binding " << playOptions.bindingPath << ": " << error << std::endl;
-        if (playOptions.mapping == "mirror") mocap.setMapping(MocapMapping::Mirror);
-        if (playOptions.mapping == "anatomical") mocap.setMapping(MocapMapping::Anatomical);
-        if (playOptions.scale > 0.0f) mocap.setScale(playOptions.scale);
-        if (playOptions.followTurns) mocap.setIgnoreTurns(false);
+        if (!applyDriverOptions(mocap, playOptions, error)) std::cerr << error << std::endl;
         if (!guiClip.empty() && !App.startMocap(guiClip, error))
             std::cerr << "Cannot play " << guiClip << ": " << error << std::endl;
         if (live && !mocap.startLive(recordOptions.port, error, recordOptions.address))

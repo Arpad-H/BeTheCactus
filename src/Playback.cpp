@@ -44,24 +44,6 @@ double percentile(std::vector<double> values, double p) {
     return values[std::clamp<std::size_t>(rank, 1, values.size()) - 1];
 }
 
-void printSetup(const MocapDriver& driver, const DeformableModel& model, const std::string& meshPath) {
-    const MotionClip& clip = *driver.clip();
-    const MocapBinding& b = driver.binding();
-    std::printf("Clip:    %s: %d joints, %d frames at %.1f fps (%.1f s)\n",
-                pathToUtf8(utf8ToPath(driver.clipPath()).filename()).c_str(), clip.skeleton().size(),
-                clip.frameCount(), 1.0 / clip.frameTime(), clip.duration());
-    std::printf("Mesh:    %s, %d solver vertices\n", pathToUtf8(utf8ToPath(meshPath).filename()).c_str(),
-                model.mergedVertexCount());
-    std::printf("Axes:    %s; %s mapping; body turns %s\n", driver.axesDescription().c_str(), mappingName(b.mapping),
-                b.ignoreTurns ? "ignored" : "followed");
-    std::printf("Scale:   %.4f (automatic %.4f x %.2f)\n", driver.motionScale(), driver.autoScale(), b.scale);
-    std::printf("Binding: %s: %zu locked", driver.bindingOrigin().c_str(), b.locked.size());
-    for (const BindingGroup& g : b.groups)
-        std::printf("; %s (%s, %zu vertices)", g.joint.c_str(), groupModeName(g.mode), g.vertices.size());
-    std::printf("\n");
-    for (const std::string& w : driver.warnings()) std::printf("Warning: %s\n", w.c_str());
-}
-
 // The mesh in solver vertex ids (the ids binding files use), so a vertex's line number is its id + 1.
 bool writeObj(const std::string& utf8Path, const DeformableModel& model, const std::vector<Vector>& positions) {
     std::ofstream out(utf8ToPath(utf8Path), std::ios::binary);
@@ -79,6 +61,34 @@ bool writeObj(const std::string& utf8Path, const DeformableModel& model, const s
 }
 
 }  // namespace
+
+bool applyDriverOptions(MocapDriver& driver, const PlaybackOptions& options, std::string& error) {
+    const bool usable = options.bindingPath.empty() || driver.loadBinding(options.bindingPath, error);
+    if (!usable) error = "Cannot use the binding " + options.bindingPath + ": " + error;
+    if (options.mapping == "mirror") driver.setMapping(MocapMapping::Mirror);
+    if (options.mapping == "anatomical") driver.setMapping(MocapMapping::Anatomical);
+    if (options.scale > 0.0f) driver.setScale(options.scale);
+    if (options.followTurns) driver.setIgnoreTurns(false);
+    return usable;
+}
+
+void printPlaybackSetup(const MocapDriver& driver, const DeformableModel& model, const std::string& meshPath) {
+    const MotionClip& clip = *driver.clip();
+    const MocapBinding& b = driver.binding();
+    std::printf("Clip:    %s: %d joints, %d frames at %.1f fps (%.1f s)\n",
+                pathToUtf8(utf8ToPath(driver.clipPath()).filename()).c_str(), clip.skeleton().size(),
+                clip.frameCount(), 1.0 / clip.frameTime(), clip.duration());
+    std::printf("Mesh:    %s, %d solver vertices\n", pathToUtf8(utf8ToPath(meshPath).filename()).c_str(),
+                model.mergedVertexCount());
+    std::printf("Axes:    %s; %s mapping; body turns %s\n", driver.axesDescription().c_str(), mappingName(b.mapping),
+                b.ignoreTurns ? "ignored" : "followed");
+    std::printf("Scale:   %.4f (automatic %.4f x %.2f)\n", driver.motionScale(), driver.autoScale(), b.scale);
+    std::printf("Binding: %s: %zu locked", driver.bindingOrigin().c_str(), b.locked.size());
+    for (const BindingGroup& g : b.groups)
+        std::printf("; %s (%s, %zu vertices)", g.joint.c_str(), groupModeName(g.mode), g.vertices.size());
+    std::printf("\n");
+    for (const std::string& w : driver.warnings()) std::printf("Warning: %s\n", w.c_str());
+}
 
 int runPlayback(const PlaybackOptions& options) {
     const std::string meshPath = ResolveMeshPath(options.mesh);
@@ -119,15 +129,11 @@ int runPlayback(const PlaybackOptions& options) {
                 std::fprintf(stderr, "Cannot read %s: %s\n", options.clip.c_str(), error.c_str());
                 return 1;
             }
-            if (!options.bindingPath.empty() && !driver.loadBinding(options.bindingPath, error)) {
-                std::fprintf(stderr, "Cannot use the binding %s: %s\n", options.bindingPath.c_str(), error.c_str());
+            if (!applyDriverOptions(driver, options, error)) {
+                std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
-            if (options.mapping == "mirror") driver.setMapping(MocapMapping::Mirror);
-            if (options.mapping == "anatomical") driver.setMapping(MocapMapping::Anatomical);
-            if (options.scale > 0.0f) driver.setScale(options.scale);
-            if (options.followTurns) driver.setIgnoreTurns(false);
-            printSetup(driver, *model, meshPath);
+            printPlaybackSetup(driver, *model, meshPath);
             if (!options.saveBindingPath.empty()) {
                 if (!driver.saveBinding(options.saveBindingPath, error)) {
                     std::fprintf(stderr, "Cannot save the binding to %s: %s\n", options.saveBindingPath.c_str(), error.c_str());

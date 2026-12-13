@@ -267,7 +267,11 @@ The game loop, playable with recorded motion, for the cactus and the step 6 char
   - The silhouette is the deformed mesh projected along the wall's direction. A hole stores the distance to it on a grid, about 256 points over the character's height: positive inside the hole, zero at its edge. A grid is used rather than the projected vertices, because a long triangle can leave the hole while all three of its corners are inside.
   - The margin starts at 5 % of the character's height. For a character that stands on the floor, the hole reaches down to the floor under its locked base.
   - Holes drawn by hand (a polygon in a file) can come later.
-- **Fit.** When the wall reaches the character, its silhouette is rasterized on the same grid. The fit is the share of the silhouette inside the hole. Above a threshold (start: 95 %) the wall is passed.
+- **Fit.** When the wall reaches the character, its silhouette is rasterized on the same grid, part by part: what each joint drives (an arm, an ear, the lid), and the rest of the body.
+  - The fit is the share of the worst part that is inside the hole. The fill is the other way round: the lowest share of a part's place in the hole that the character covers. Without it, a part could hide in front of the body and fit every hole.
+  - A wall is passed from fit 90 % and fill 50 %. A level can set both.
+  - First planned was the share of the whole silhouette, passed from 95 %. Measured with 62 holes from `Sample.BVH` (margin 5 % of the height), it hardly tells poses apart, because the still body is always inside: any pose of the clip passes every bunny wall and 97 % of the teapot walls.
+  - Share of all pairs of a pose and a hole that pass, without and with the fill: cactus 46 and 15 %, teapot 33 and 30 %, bunny 55 and 36 %, starfish 30 and 14 %. In its own pose, every hole fits (at least 99.97 %). Frame 0 is left out here, and no level should use it: it is the clip's T-pose, and the motion jumps out of it at frame 1.
   - It is measured at one moment, when the middle of the wall is at the middle of the character. Whether a player has to hold the pose longer is a question for step 9.
 - **Scene.**
   - The wall comes from behind the character toward the camera, so the player sees the hole around the character at all times, and the wall moves toward the player.

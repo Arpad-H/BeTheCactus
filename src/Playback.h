@@ -3,6 +3,9 @@
 #include <string>
 #include <vector>
 
+class DeformableModel;
+class MocapDriver;
+
 // Headless motion-capture playback (--play): drives a mesh with a BVH clip through the same
 // MocapDriver as the GUI, one solve per clip frame, for each ARAP variant, and reports the solve
 // time and shape measures; optionally one CSV row per frame (for regression checks).
@@ -20,7 +23,16 @@ struct PlaybackOptions {
     bool followTurns = false;             // let the body's turns move the mesh
     std::vector<int> objFrames;           // write the mesh at these frames as <objDir>/<variant>_<frame>.obj
     std::string objDir = ".";
+    // the wall game (GameRun.h)
+    std::string level;                    // play this level instead of the plain clip
+    std::string imageDir;                 // a picture of each wall at its arrival, in this folder
 };
+
+// The options that concern the driver, for one whose mesh (and clip) is loaded: binding, mapping, scale and
+// turns. If the binding cannot be used, 'error' says why; the driver keeps its own and takes the other options.
+bool applyDriverOptions(MocapDriver& driver, const PlaybackOptions& options, std::string& error);
+// Prints what is played: the clip, the mesh, the axes, the scale, the binding and the driver's warnings.
+void printPlaybackSetup(const MocapDriver& driver, const DeformableModel& model, const std::string& meshPath);
 
 // Returns the exit code: 0, or 1 if the clip, the mesh or the binding cannot be used.
 int runPlayback(const PlaybackOptions& options);

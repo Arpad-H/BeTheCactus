@@ -34,6 +34,8 @@ set(ARAP_SOURCES
     src/Color.cpp
     src/DeformableModel.cpp
     src/EigenARAPModel.cpp
+    src/GameRun.cpp
+    src/ImageFile.cpp
     src/IndexBuffer.cpp
     src/Matrix.cpp
     src/MeshTools.cpp
@@ -50,12 +52,15 @@ set(ARAP_SOURCES
     src/Pose.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
+    src/Silhouette.cpp
     src/StbImage.cpp
     src/Texture.cpp
     src/TransformGizmo.cpp
     src/UIManager.cpp
     src/Vector.cpp
     src/VertexBuffer.cpp
+    src/WallGame.cpp
+    src/WallLevel.cpp
     src/main.cpp
     src/Shaders/BaseShader.cpp
     src/Shaders/ConstantShader.cpp
@@ -76,6 +81,8 @@ set(ARAP_HEADERS
     src/Color.h
     src/DeformableModel.h
     src/EigenARAPModel.h
+    src/GameRun.h
+    src/ImageFile.h
     src/IndexBuffer.h
     src/Matrix.h
     src/MeshTools.h
@@ -94,11 +101,14 @@ set(ARAP_HEADERS
     src/Ray.h
     src/SRARAPDeformer.h
     src/SharedEnums.h
+    src/Silhouette.h
     src/Texture.h
     src/TransformGizmo.h
     src/UIManager.h
     src/Vector.h
     src/VertexBuffer.h
+    src/WallGame.h
+    src/WallLevel.h
     src/Shaders/BaseShader.h
     src/Shaders/ConstantShader.h
     src/Shaders/PhongShader.h
