@@ -75,12 +75,15 @@ public:
     bool liveRecording() const { return m_LiveLog.is_open(); }
 
     // ---- mesh and binding
-    // Call whenever a model is loaded (also for another ARAP variant of the same mesh). The binding is
-    // kept if it was made for this mesh, otherwise the automatic binding replaces it. If the driver is
+    // Call whenever a model is loaded (also for another ARAP variant of the same mesh). For the same mesh
+    // file the binding is kept. For another mesh, the binding saved next to it (defaultBindingPath()) is
+    // loaded if there is one and it fits, otherwise the automatic binding is made. If the driver is
     // active, the new model is driven right away.
     void setModel(DeformableModel* model, const std::string& meshPath);
     const MocapBinding& binding() const { return m_Binding; }
     void useAutoBinding();  // keeps the mapping and the other settings
+    // Where the binding came from: "automatic", "loaded from <file>", "saved to <file>" or "cleared".
+    const std::string& bindingOrigin() const { return m_BindingOrigin; }
     // Keeps the current binding on failure (unreadable file, made for another mesh, bad ids).
     bool loadBinding(const std::string& utf8Path, std::string& error);
     bool saveBinding(const std::string& utf8Path, std::string& error);
@@ -158,6 +161,8 @@ private:
 
     // The skeleton of the motion source: the stream's once its definition arrived, else the clip's.
     const Skeleton* source() const;
+    void useSavedOrAutoBinding();  // for a newly chosen mesh
+    void makeAutomaticBinding();   // the automatic binding with the current settings
     // Takes the receiver's newest skeleton definition and frame; true if there is a new frame.
     bool pollLive();
     void sourceChanged();     // a new reference pose: prepare again and start the solver from the rest pose
@@ -198,6 +203,8 @@ private:
     std::string m_MeshPath;
     MocapBinding m_Binding;
     bool m_BindingEdited = false;
+    std::string m_BindingOrigin = "automatic";
+    std::string m_SavedBindingProblem;  // why the chosen mesh's saved binding is not used (shown as a warning)
 
     bool m_Active = false;
     int m_Iterations = 10;

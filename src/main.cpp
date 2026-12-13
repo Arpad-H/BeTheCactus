@@ -335,11 +335,15 @@ int main(int argc, char** argv) {
         benchOptions.variants = { selectedType };
         playOptions.variants = { selectedType };
     }
+    std::string windowMesh;  // without --bench, --play or --eval, a mesh argument opens in the window
     if (isPlayMode && !benchOptions.meshes.empty()) {
         playOptions.mesh = benchOptions.meshes.front();
         if (benchOptions.meshes.size() > 1) std::cerr << "--play uses one mesh: " << playOptions.mesh << std::endl;
+    } else if (isEvalMode && !benchOptions.meshes.empty()) {
+        std::cerr << "Ignoring the mesh arguments: --eval uses every mesh in the assets folder" << std::endl;
     } else if (!isBenchMode && !benchOptions.meshes.empty()) {
-        std::cerr << "Ignoring the mesh arguments: they are only used with --bench and --play" << std::endl;
+        windowMesh = benchOptions.meshes.front();
+        if (benchOptions.meshes.size() > 1) std::cerr << "The window opens one mesh: " << windowMesh << std::endl;
     }
 
     // the mocopi tools need no window
@@ -384,6 +388,12 @@ int main(int argc, char** argv) {
     Application App(window, selectedType);
     App.start();
     g_App = &App;
+    if (!windowMesh.empty()) {  // with its saved binding, if there is one
+        std::error_code ec;
+        const std::string meshPath = ResolveMeshPath(windowMesh);
+        if (std::filesystem::is_regular_file(utf8ToPath(meshPath), ec)) App.loadModel(meshPath);
+        else std::cerr << "Cannot open " << windowMesh << ": there is no such file" << std::endl;
+    }
 
     // Motion capture: the options --play takes apply to the window as well.
     {

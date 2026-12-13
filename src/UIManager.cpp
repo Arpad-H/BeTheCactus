@@ -46,6 +46,16 @@ void UIManager::scanAssetDirectory() {
             g_ObjFiles.push_back(pathToUtf8(entry.path().filename()));
         }
     }
+    // Characters (meshes with a saved binding next to them) live in assets/characters/; --eval does not
+    // look there.
+    std::vector<std::string> characters;
+    std::error_code characterError;
+    for (const auto &entry: std::filesystem::directory_iterator(utf8ToPath(assetPath("characters")), characterError)) {
+        if (entry.is_regular_file(characterError) && entry.path().extension() == ".obj")
+            characters.push_back("characters/" + pathToUtf8(entry.path().filename()));
+    }
+    std::sort(characters.begin(), characters.end());
+    g_ObjFiles.insert(g_ObjFiles.end(), characters.begin(), characters.end());
 
     // Motion clips are listed from assets/mocap/ if that folder exists (mocopi writes ".BVH"), with
     // recorded streams (.mcap).
@@ -482,7 +492,10 @@ void UIManager::showMocapWindow() {
     ImGui::SameLine();
     if (ImGui::Button("Clear")) replaceBinding(BindingAction::Clear);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("No groups and nothing locked: paint a binding from scratch");
-    if (m_BindingPath[0] == '\0') std::snprintf(m_BindingPath, sizeof m_BindingPath, "%s", mocap.defaultBindingPath().c_str());
+    if (mocap.defaultBindingPath() != m_BindingPathFor) {  // another mesh: its own file
+        m_BindingPathFor = mocap.defaultBindingPath();
+        std::snprintf(m_BindingPath, sizeof m_BindingPath, "%s", m_BindingPathFor.c_str());
+    }
     ImGui::SetNextItemWidth(-1);
     ImGui::InputText("##binding", m_BindingPath, sizeof m_BindingPath);
     if (ImGui::Button("Save")) {
@@ -492,10 +505,8 @@ void UIManager::showMocapWindow() {
     }
     ImGui::SameLine();
     if (ImGui::Button("Load##binding")) replaceBinding(BindingAction::Load);
-    if (mocap.bindingEdited()) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("(changed, not saved)");
-    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("Binding: %s%s", mocap.bindingOrigin().c_str(), mocap.bindingEdited() ? ", changed, not saved" : "");
     if (ImGui::BeginPopupModal("Replace the binding?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("The binding has changes that are not saved.");
         if (ImGui::Button("Replace it")) {

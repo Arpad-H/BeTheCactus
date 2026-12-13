@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 #include <Eigen/Geometry>
@@ -214,16 +215,35 @@ void MocapDriver::stopLiveRecording() {
 void MocapDriver::setModel(DeformableModel* model, const std::string& meshPath) {
     const bool wasActive = m_Active;
     m_Active = false;  // the saved constraints belonged to the previous model
+    const bool otherMesh = meshPath != m_MeshPath;
     m_Model = model;
     m_MeshPath = meshPath;
-    if (m_Model && (m_Binding.vertexCount != m_Model->mergedVertexCount() || m_Binding.mesh != fileName(meshPath)))
-        useAutoBinding();
+    if (m_Model && (otherMesh || m_Binding.vertexCount != m_Model->mergedVertexCount()))
+        useSavedOrAutoBinding();
     else
         prepare();
     if (wasActive && m_Model) setActive(true);
 }
 
+void MocapDriver::useSavedOrAutoBinding() {
+    m_SavedBindingProblem.clear();
+    const std::string saved = defaultBindingPath();
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(utf8ToPath(saved), ec)) {
+        std::string error;
+        if (loadBinding(saved, error)) return;
+        m_SavedBindingProblem = "The saved binding " + fileName(saved) + " cannot be used (" + error +
+                                "); the automatic binding is used instead.";
+    }
+    makeAutomaticBinding();
+}
+
 void MocapDriver::useAutoBinding() {
+    m_SavedBindingProblem.clear();
+    makeAutomaticBinding();
+}
+
+void MocapDriver::makeAutomaticBinding() {
     if (!m_Model) return;
     MocapBinding binding = makeAutoBinding(*m_Model, fileName(m_MeshPath), m_Binding.mapping);
     binding.ignoreTurns = m_Binding.ignoreTurns;
@@ -233,6 +253,7 @@ void MocapDriver::useAutoBinding() {
     binding.root = m_Binding.root;
     m_Binding = std::move(binding);
     m_BindingEdited = false;
+    m_BindingOrigin = "automatic";
     prepare();
     if (m_Active) applyConstraints();
 }
@@ -254,6 +275,8 @@ bool MocapDriver::loadBinding(const std::string& utf8Path, std::string& error) {
     binding.mesh = fileName(m_MeshPath);  // the vertex count matched: keep it when the variant changes
     m_Binding = std::move(binding);
     m_BindingEdited = false;
+    m_BindingOrigin = "loaded from " + fileName(utf8Path);
+    m_SavedBindingProblem.clear();
     prepare();
     if (m_Active) applyConstraints();
     return true;
@@ -262,6 +285,7 @@ bool MocapDriver::loadBinding(const std::string& utf8Path, std::string& error) {
 bool MocapDriver::saveBinding(const std::string& utf8Path, std::string& error) {
     if (!m_Binding.save(utf8Path, error)) return false;
     m_BindingEdited = false;
+    m_BindingOrigin = "saved to " + fileName(utf8Path);
     return true;
 }
 
@@ -394,6 +418,8 @@ void MocapDriver::releaseVertices(const std::vector<int>& renderIds) {
 
 void MocapDriver::clearBinding() {
     m_Binding.clear();
+    m_BindingOrigin = "cleared";
+    m_SavedBindingProblem.clear();
     bindingChanged(true);
 }
 
@@ -539,6 +565,7 @@ void MocapDriver::prepare() {
     m_Handles.clear();
     m_Targets.clear();
     m_Warnings.clear();
+    if (!m_SavedBindingProblem.empty()) m_Warnings.push_back(m_SavedBindingProblem);
     m_AxesText.clear();
     m_AutoScale = 1.0f;
     m_BodyPositions.clear();
