@@ -236,6 +236,29 @@ Several non-humanoid characters, each with its own binding, in the window and la
   - front views at a few frames.
 - Done when: the teapot, the bunny and the starfish follow `Sample.BVH` in the window and with `--play` within the frame budget, each with a saved binding.
 
+Done on 2026-12-13 (branch `mocap/6-characters`):
+- **Mesh tool** (`--mesh`): reports what the solver sees (closed, pieces, holes, winding, size, the largest triangle angle). `--remesh`, `--decimate`, `--turn`, `--height` and `--out` prepare a character, saved in solver order. Shape files (spheres and capsules) are meshed with marching cubes.
+- **Thin triangles make ARAP spike.** The cotangent weights get large and negative at triangles with an angle near 180°. Driven with `Sample.BVH`, the teapot asset (76 triangles above 150°, up to 178°, where the lid meets the body) threw a vertex 6 units out with only the lid moving. The starfish simplified with qslim had 3318 crossing triangle pairs at the T-pose. `--remesh` (isotropic remeshing after Botsch and Kobbelt, with shorter edges where the surface bends) gives largest angles of 110–131° and almost no negative weights, in 0.5–2.2 s. `--decimate` (qslim) stays for keeping detail.
+- **Swing groups.** With aim, lowered arms point a starfish arm, the spout or an ear straight down, through the next arm or the head. With move, the hands' displacement pulls the parts into the body: the starfish had 146–328 crossings in 6 of 8 test frames. Swing turns a part about its pivot by a share (gain) of the limb's turn away from the T-pose. At gain 0.5, lowered arms turn a part by 45°, and a starfish arm stays clear of its neighbours 72° away.
+- **Choosing a character** loads its saved binding. The window lists `assets/characters/` and opens a mesh named on the command line. The binding line says where the binding came from. The binding path follows the mesh: it used to keep the first mesh's path, so Save could write another mesh's file.
+- **Characters** in `assets/characters/`, with `Sample.BVH`, Eigen, 10 iterations per frame (a quiet run; other programs on the computer doubled some times in another run):
+
+| Character | Made with | Vertices | Driven by | Solve ms mean / p95 / max | Volume % | Isometric mean / max | Largest jump % (targets) | Crossing pairs in 8 test frames |
+|---|---|---|---|---|---|---|---|---|
+| cactus (step 4) | asset | 394 | head rotate, hands aim | 1.37 / 1.72 / 3.54 | 94.6–99.2 | 0.047 / 0.058 | 3.48 (3.09) | (step 4) |
+| teapot | `--remesh 900 --height 5` | 903 | lid: head (rotate); spout: right hand, handle: left hand (swing 0.5); base locked | 3.17 / 3.84 / 6.21 | 91.0–100.7 | 0.047 / 0.069 | 1.01 (1.01) | 16 and 2 in two frames, else 0 |
+| bunny | `--turn 90 --remesh 1000 --height 7` | 994 | ears: hands (swing 0.5); bottom locked | 3.42 / 4.10 / 8.02 | 99.0–100.5 | 0.014 / 0.018 | 0.74 (0.74) | 0 |
+| starfish | shape file, `--remesh 1000 --height 9` | 1001 | five arms: head, hands, feet (swing 0.5); centre locked | 2.69 / 3.34 / 6.77 | 94.9–100.0 | 0.023 / 0.032 | 1.30 (1.30) | 0 |
+
+- The test frames are 57 (T-pose), 197, 766 (arms crossed), 1258, 1444, 1514 and 2844 (arms down) and 2588 (one arm up). The teapot's crossings are where the lower end of the handle meets the body, while the arms cross.
+- Each saved binding loads by itself and gives the same per-frame results as the binding it was saved from. `--eval` and the cactus's playback are unchanged.
+
+Open points:
+- **The window check** of the three characters is yours: `ARAP-Visualizer characters/teapot.obj --bvh <Sample.BVH>` (also `bunny`, `starfish`). It was not run here, because the computer was in use.
+- **The bunny's head** stays still. As a rotate or swing group it turns away from the ears, which do not turn with it, and they cross (20–58 pairs). A head that carries the ears needs groups that follow another group (parent groups).
+- **Swing turns in 3D.** An arm moved toward the camera turns the part toward the camera, which the front view shows foreshortened (a bunny ear seen end-on). For a wall game, turns in the screen plane may read better (step 7).
+- **The cow** remeshes (889 vertices; it touches itself at one vertex) but has no binding.
+
 ### Step 7: wall game (L)
 The game loop, playable with recorded motion, for the cactus and the step 6 characters. Walls with a hole move toward the character. When a wall reaches it, the share of the character inside the hole is the score.
 - **Holes from poses.** A hole is the character's silhouette in a target pose, widened by a margin.
@@ -268,7 +291,7 @@ The game loop, playable with recorded motion, for the cactus and the step 6 char
 - **Live suit:** postponed on 2026-12-13. Step 5's "the live suit drives the cactus" stays open. Steps 6–8 run on recorded motion; step 9 needs the suit.
 - Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it. Since step 5, Record in the Live section saves a session as a `.mcap` that plays like a BVH clip.
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
-- Which joints drive each character. For the cactus, the torso could also bend the trunk (rotate groups with a pivot, step 6).
+- Which joints drive each character. Since step 6, parts between other parts swing at gain 0.5 (teapot, bunny, starfish). For the cactus, the torso could also bend the trunk (a swing group from the root to the head, with its pivot at the base).
 - How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
 - Self-intersections as a study measure (ARAP vs LBS): step 4 counted them outside the app, from exported meshes; for steps 8 and 9 the count could move into `Metrics`.
 
