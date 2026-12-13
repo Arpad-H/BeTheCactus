@@ -295,6 +295,33 @@ The game loop, playable with recorded motion, for the cactus and the step 6 char
 - Done when: a level of at least 5 walls plays in the window with `Sample.BVH` driving each character at 60 fps, and the self-test level fits every wall (≥ 99 %) for every character.
 - To tune with players in step 9: the margin, the threshold and the approach time. Here they are set with the clip.
 
+Done on 2026-12-13 (branch `mocap/7-wall-game`), `--eval` and the playback unchanged:
+- **Code.** `WallGame` holds the rules, `Silhouette` the holes and what a part covers, and `WallLevel` the level files. `GameScene` with `GameShader` draws the scene, `GameOverlay` the score display, and `GameRun` plays without a window.
+- **Levels** in `assets/levels/`: `demo` has 10 walls that come with the clip, `contort` 8 walls one after the other for a player. Their frames were chosen from 300 candidates (every 10th frame), so that few other poses of the clip pass their holes, for all four characters. In `contort`, no pose passes the hole after its own.
+- **Results** with `Sample.BVH`, Eigen, 10 iterations per frame:
+
+| Character | `demo`: walls passed | Lowest fit / fill | Poses that pass any hole: by the fit / by fit and fill | `contort`, each pose taken in time | Solve, score and draw, ms: mean / p95 |
+|---|---|---|---|---|---|
+| cactus | 10 of 10 | 100 / 88.3 % | 46 / 15 % | 8 of 8 | 4.0 / 6.3 |
+| teapot | 10 of 10 | 100 / 99.5 % | 34 / 31 % | 8 of 8 | 7.6 / 9.8 |
+| bunny | 10 of 10 | 100 / 99.9 % | 56 / 36 % | 8 of 8 | 6.7 / 8.8 |
+| starfish | 10 of 10 | 100 / 99.9 % | 30 / 15 % | 8 of 8 | 5.7 / 7.6 |
+
+- With the other three ARAP variants, every character passes every wall of both levels as well. The lowest result is the cactus with SR in `contort` (fit 92 %, fill 76 %); SR also lagged the most in step 3. In the window (Eigen), `demo` passes 10 of 10 for all four.
+- The fourth column takes every pose of the clip in each of 302 holes. Its own pose fits each of them (at least 99.97 %).
+- **Being late.** With the clip running 0.1 s late, the teapot, the bunny and the starfish still pass all of these holes and the cactus 89 %; 0.2 s late it is 97–100 % and 83 %. So a small delay of the live stream costs few walls.
+- `contort` was played by a test clip that takes each pose in time (blended from `Sample.BVH`, not in the repository). The starfish also played it in the window from a stream sent on the same computer: 8 of 8. With the plain clip, 0 to 2 of 8 walls pass, because the clip does not follow the walls.
+- **Frame times** are for 1280×720 without the score display. At 1920×1080 with it, the teapot takes 8.6 ms (p95 11.8). 1 to 3 of the 2500–3000 frames took longer than 16.7 ms, and in runs beside other programs up to 257. They were other frames in every run, so they come from the computer rather than the game.
+- **Frame rate in the window** (1920×1061): 58–60 fps with the teapot, which costs the most. For the other three it could not be measured, because another program used the graphics card: they ran at 15–25 fps, and still passed every wall.
+- **Reference pose.** The holes are made with the clip's reference pose, a T-pose. The live stream brings its own T-pose, so the holes suit a live player, but after Calibrate in another pose the arms have to be held differently.
+
+Open points:
+- **A real player.** Whether a person gets into the poses in time, and how the margins, the threshold and the times feel, needs the suit (step 9).
+- **Swing turns in 3D** stay as they are. The holes are made with the same turns, so each one can be reached, but a part that turns toward the camera gets small in the silhouette. Whether turns in the screen plane are easier to play is also a question for players.
+- **Frame rate** of the cactus, the bunny and the starfish in the window, on a quiet computer (it stands at the top left: `fps`).
+- **Threads.** The solver uses all processor cores, and a frame waits for the slowest of them. When other programs need the cores too, frames can be late. Fewer threads may be as fast on meshes this small; this needs measuring on a quiet computer.
+- **For step 8:** the hidden copy uses the character's own deformer, so ARAP and LBS would each get holes of their own shape. The comparison has to settle whether both get their own holes or the same ones.
+
 ### Step 8: study baseline: LBS (M)
 - LBS deformer: the same per-joint transforms, blended with weights computed from the painted groups. libigl's harmonic and bounded biharmonic weights (`igl::harmonic`, `igl::bbw`) are both in the build. Same binding and same input, so the comparison is fair.
 - A condition switch that changes only the deformer. `--play` and the game report both.

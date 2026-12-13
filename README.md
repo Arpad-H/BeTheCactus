@@ -59,7 +59,7 @@ To deform the mesh:
 
 **Deselect** removes vertices from both sets. Hold the right mouse button to orbit the camera and use the scroll wheel to zoom. Press `r` to move the mesh back to its rest pose and clear both sets (keys typed into a text field, such as a file path, do not count).
 
-The "Motion capture" window lets a recorded motion drive the mesh instead of the gizmo (see [Motion capture](#motion-capture)).
+The "Motion capture" window lets a recorded motion drive the mesh instead of the gizmo (see [Motion capture](#motion-capture)), and the "Wall game" window starts a level of the game built on it (see [Wall game](#wall-game)). Esc closes the program; while a level is on, it ends the level first.
 
 To stay interactive, the libigl variant runs 5 iterations per frame while you drag and keeps refining for a moment after you release the gizmo (until the mesh stops moving). The other variants run a fixed number of iterations per frame (Eigen and AE 1, SR 10) and do not refine afterwards.
 
@@ -158,7 +158,7 @@ The mapping is the mirror one: the player's right hand moves the part on the rig
 
 #### Preparing a mesh
 
-`ARAP-Visualizer --mesh file` reports what the solver sees of a mesh: its vertices after joining equal positions, whether it is closed, in one piece and wound one way, its size, and the shape of its triangles. Options change it, and `--out file.obj` saves the result with its vertices in solver order, so vertex k of the file is the id a binding file uses:
+`ARAP-Visualizer --mesh file` reports what the solver sees of a mesh: its vertices after joining equal positions, whether it is closed, in one piece and wound one way, its size, and the shape of its triangles. Options change it, and `--out file.obj` saves the result with its vertices in solver order, so vertex k of the file is the id a binding file uses. The saved normals are smooth, except at edges sharper than 60 degrees. The options:
 
 - `--remesh N` rebuilds a closed surface with about N vertices and even triangles. At thin triangles (an angle near 180 degrees) ARAP's cotangent weights get large and negative, and the solver pushes vertices out in spikes. The edges are shorter where the surface bends, so small round parts keep their shape.
 - `--decimate N` simplifies to at most N vertices with libigl's qslim. It keeps more detail, but leaves thin triangles.
@@ -264,6 +264,76 @@ The live stream, as BVH Sender sent `Sample.BVH`:
 - Every frame of the file, in order, numbered from 1. The packets carry no timecode. Sony's open-source serializer also writes one, and community receivers describe an older layout with the time in milliseconds and no UTC time. The parser finds each field by its tag, so it reads all three layouts. The app goes by the frame numbers and arrival times, not the sender's time.
 
 A recording (`.mcap`) is the text line `mocopi capture 1` followed by every received packet, unchanged, each preceded by its arrival time in seconds since the recording started (float64) and its size in bytes (uint32), both little-endian.
+
+## Wall game
+
+Walls with a hole come toward the character, and the player contorts so that the character fits through. The game plays with every mesh that has a binding (see [Characters](#characters)), driven by a clip, a recorded session or the live stream.
+
+### Playing in the window
+
+Both levels take their holes from the clip `Sample.BVH` (see [mocopi data](#mocopi-data)). Put it into `assets/mocap/`, or load it in the "Motion capture" window. Then choose a character and a level, and press **Play** in the "Wall game" window. The same from the command line, where `--game` takes the name of a file in `assets/levels/` or a path:
+
+```
+ARAP-Visualizer characters/starfish.obj eigen --game demo
+```
+
+- **Demo** comes with the clip: each wall arrives exactly when the clip reaches the pose its hole was made from. With the clip driving the character, every wall fits.
+- **Contort** is for a live player: one wall after the other, whatever the player does. A clip does not follow the walls, so it misses most of them.
+
+While a level is on:
+
+- The walls come from behind the character toward the camera, so the next hole is always visible around the character.
+- An outline at the character shows the shape to take: green if the pose would pass now, orange if not. What sticks out of the hole turns red.
+- The panel at the bottom shows the fit now, the joint to move and the time left. The mark on the bar is the fit the level asks for.
+- The boxes at the top stand for the walls: green if passed, red if missed, with the fit.
+- The player's skeleton is in the corner at the bottom left.
+- The "Wall game" window lists the results. It also switches the outline, the red parts and the skeleton on and off, for example to make it harder. **Stop** or Esc ends the level.
+
+The editing windows are hidden during a level. If the live stream starts while a clip drives a level, the player takes over and the remaining walls keep their times.
+
+### How a wall is scored
+
+A wall is scored at the moment its middle reaches the middle of the character. The game looks at the character from the front, part by part: what each joint drives (an arm, an ear, the lid), and the rest of the body.
+
+- **Fit** is the share of a part that is inside the hole. The worst part counts, because every part has to get through.
+- **Fill** is the share of a part's place in the hole that the character covers. Again the worst part counts. Without the fill, a part could hide in front of the body and pass every wall.
+
+A wall is passed from fit 90 % and fill 50 %, unless the level sets other values.
+
+A hole is the character's own shape in one frame of the level's clip, widened by a margin. While the level gets ready, a hidden copy of the character takes these poses, with the same binding, settings and ARAP variant. So one level works for every character, and no hole asks for an impossible pose. The holes assume a T-pose as the reference pose, as `Sample.BVH` and the live stream bring it. After **Calibrate** in another pose, a live player has to hold the arms differently to fill the same hole.
+
+### Level files
+
+A level is a text file in `assets/levels/`; `#` starts a comment. Only `clip` and one `wall` are required.
+
+```
+version 1
+name My level                  # shown in the list
+clip Sample.BVH                # the holes are made from this clip
+timing sequence                # or clip
+pass 90                        # the fit a wall asks for, in %
+fill 50                        # the fill a wall asks for, in %
+margin 8                       # how much wider than the character the holes are, in % of its height
+approach 6                     # seconds from a wall's appearance until it reaches the character
+pause 1.5                      # seconds until the next wall appears (timing sequence)
+wall 1250                      # a wall with the character's shape in frame 1250
+wall 2360 margin 5 approach 4  # these settings are for this wall only
+```
+
+- `margin`, `approach` and `pause` lines apply to the walls below them. Without them, the margin is 5, the approach 4 and the pause 1.
+- `timing sequence` (the default) sends one wall after the other. With `timing clip`, each wall arrives when the clip reaches its frame, or another one: `wall 1250 at 1300`.
+- The clip is the loaded one if it has that name; otherwise it is looked up next to the level and in `assets/mocap/`.
+- Frames count from 0. Do not use frame 0 of `Sample.BVH`: it is the T-pose, and the motion jumps out of it at frame 1.
+
+To choose frames, `--csv` (below) shows how well every pose of a clip fits every hole.
+
+### Without a window
+
+`ARAP-Visualizer --play path/to/Sample.BVH --game demo characters/teapot.obj eigen` plays a level without a window. It prints the fit and the fill of every wall with the part that was worst, and the game's share of the time per frame. For the demo level this is a self-test: every wall has to pass. Options:
+
+- `--csv file.csv` writes one row per frame: `variant,frame,time_s,next_wall`, then `fit_k,fill_k` for every wall k, as if that wall arrived now.
+- `--wall-images folder` writes a picture of each wall at its arrival (`eigen_wall01.png`, ...): the wall dark, the hole light, the pose it was made from white, and the character green inside the hole and red outside.
+- `--film folder` draws the level as the window shows it into numbered pictures (`frame_00001.png`, ...), for figures and videos, and prints how long a frame takes to solve, score and draw. `--film-every N` saves every N-th frame (default 2, which gives 25 pictures per second for a 50 fps clip), and `--film-size 1920x1080` sets the size (default 1280x720).
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil
