@@ -5,16 +5,13 @@
 
 #include <cassert>
 #include "GameScene.h"
+#include "ModelFactory.h"
 #include "WallLevel.h"
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include <math.h>
 #include "Matrix.h"
 #include "Shaders/PhongShader.h"
-#include "ARAPModel.h"
-#include "EigenARAPModel.h"
-#include "AEARAPModel.h"
-#include "SRARAPDeformer.h"
 
 #include "TransformGizmo.h"
 
@@ -31,21 +28,7 @@
 
     Models.clear();
     objectPath = string;
-    DeformableModel * pModel = nullptr;
-    switch (arapModel) {
-        case SR:
-            pModel = new SRARAPDeformer(string.c_str(), false, Vector(5, 5, 5));
-            break;
-        case EIGEN:
-            pModel = new EigenARAPModel(string.c_str(), false, Vector(5, 5, 5));
-            break;
-        case AE:
-            pModel = new AEARAPModel(string.c_str(), false, Vector(5, 5, 5));
-            break;
-        case STANDARD:
-            pModel = new ARAPModel(string.c_str(), false, Vector(5, 5, 5));
-            break;
-    }
+    DeformableModel * pModel = CreateModel(variantName(), string.c_str()).release();
     pModel->shader(pPhongShader, false);  // the Application owns (and frees) its shaders
     Models.push_back(pModel);
     m_Mocap.setModel(pModel, string);  // keeps driving the new model if motion capture is on
@@ -55,6 +38,12 @@ void Application::setARAPModel(ARAP_Model model) {
     arapModel = model;
     loadModel(objectPath);
 }
+
+// The deformers' command-line names, in ARAP_Model order.
+static const char* const kVariantNames[] = { "sr", "eigen", "ae", "arap", "lbs" };
+
+const char* Application::variantName() const { return kVariantNames[arapModel]; }
+
 Application::Application(GLFWwindow *pWin, std::string modelType)
     : pWindow(pWin),
       Cam(pWin),
@@ -66,15 +55,8 @@ Application::Application(GLFWwindow *pWin, std::string modelType)
 
     glfwGetWindowSize(pWindow, &windowWidth, &windowHeight);
 
-    if (m_modelType == "sr") {
-        arapModel = SR;
-    } else if (m_modelType == "eigen") {
-        arapModel = EIGEN;
-    } else if (m_modelType == "ae") {
-        arapModel = AE;
-    } else {
-        arapModel = STANDARD;
-    }
+    for (int i = 0; i < static_cast<int>(std::size(kVariantNames)); ++i)
+        if (m_modelType == kVariantNames[i]) arapModel = static_cast<ARAP_Model>(i);
     loadModel(objectPath);
 }
 
@@ -492,8 +474,7 @@ bool Application::startGame(const std::string& levelPath, std::string& error) {
         error = "there is no character";
         return false;
     }
-    static const char* const variants[] = { "sr", "eigen", "ae", "arap" };  // ARAP_Model order
-    if (!m_Game.start(level, m_Mocap, *Models.front(), variants[arapModel], error)) return false;
+    if (!m_Game.start(level, m_Mocap, *Models.front(), variantName(), error)) return false;
     if (!m_Mocap.active()) setMocapActive(true);
     m_BindingTool = BindingTool::None;
     if (!m_GameScene) m_GameScene = std::make_unique<GameScene>();

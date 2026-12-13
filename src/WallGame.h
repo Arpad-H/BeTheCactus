@@ -69,7 +69,7 @@ public:
     };
 
     // Starts a level with the mesh, the binding and the mapping of 'driver', which has to drive 'model'.
-    // 'variant' is the model's ARAP variant by its command-line name: the hidden copy uses the same.
+    // 'variant' is the model's deformer by its command-line name: the hidden copy uses the same.
     // The driver loads the level's clip if the walls come with the clip (timing clip) or if nothing else
     // can drive the character; the live stream stays the source. A level that is on ends first. On failure
     // no level is on, but the clip may have been loaded.

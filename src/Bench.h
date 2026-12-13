@@ -8,7 +8,7 @@
 // starting from the previous frame's pose. Needs a current OpenGL context (the models own GPU buffers).
 struct BenchOptions {
     std::vector<std::string> meshes;    // .obj paths or file names in assets/; empty: cactus.obj
-    std::vector<std::string> variants;  // "eigen", "sr", "ae", "arap"; empty: all four
+    std::vector<std::string> variants;  // "eigen", "sr", "ae", "arap", "lbs"; empty: the four ARAP variants
     int frames = 120;
 };
 

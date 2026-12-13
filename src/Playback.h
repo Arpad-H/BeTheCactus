@@ -7,12 +7,12 @@ class DeformableModel;
 class MocapDriver;
 
 // Headless motion-capture playback (--play): drives a mesh with a BVH clip through the same
-// MocapDriver as the GUI, one solve per clip frame, for each ARAP variant, and reports the solve
+// MocapDriver as the GUI, one solve per clip frame, for each deformer, and reports the solve
 // time and shape measures; optionally one CSV row per frame (for regression checks).
 struct PlaybackOptions {
     std::string clip;                     // BVH file
     std::string mesh = "cactus.obj";      // a path, or a file name in the assets folder
-    std::vector<std::string> variants = { "eigen", "sr", "ae", "arap" };
+    std::vector<std::string> variants = { "eigen", "sr", "ae", "arap", "lbs" };
     int iterations = 10;                  // per clip frame
     int frames = 0;                       // 0: the whole clip
     std::string csvPath;

@@ -103,12 +103,13 @@ void UIManager::showModelSelection() {
         "SR",
         "Eigen",
         "AE",
-        "Standard"
+        "libigl",
+        "LBS"
     };
 
     const char* arapPreview = ARAP_ModelNames[selectedARAPModel];
 
-    if (ImGui::BeginCombo("ARAP Model", arapPreview))
+    if (ImGui::BeginCombo("Deformer", arapPreview))
     {
         for (int i = 0; i < IM_ARRAYSIZE(ARAP_ModelNames); ++i)
         {
@@ -123,6 +124,9 @@ void UIManager::showModelSelection() {
         }
         ImGui::EndCombo();
     }
+    else if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("SR, Eigen, AE and libigl are variants of ARAP. LBS is linear blend skinning,\n"
+                          "the baseline to compare them with. The binding and the motion stay the same.");
 
 
     ImGui::End();
@@ -310,6 +314,7 @@ void UIManager::showGameWindow() {
     } else {
         selectLevel(game.level().path);  // it may have been started from the command line
         ImGui::TextWrapped("%s", game.level().name.c_str());
+        ImGui::TextDisabled("%s, %s", pathToUtf8(utf8ToPath(application->mocap().meshPath()).stem()).c_str(), application->variantName());
         if (ImGui::Button(game.playing() ? "Stop (Esc)" : "Close (Esc)", ImVec2(100, 0))) application->stopGame();
         if (game.phase() != WallGame::Phase::Off) {
             ImGui::SameLine();
@@ -438,7 +443,9 @@ void UIManager::showMocapWindow() {
     // ---- solver
     ImGui::SeparatorText("Solver");
     int iterations = mocap.iterationsPerFrame();
+    ImGui::BeginDisabled(application->currentARAPModel() == LBS);  // it has none
     if (ImGui::SliderInt("Iterations / frame", &iterations, 1, 50)) mocap.setIterationsPerFrame(iterations);
+    ImGui::EndDisabled();
     if (mocap.active() && application->model()) {
         const DeformableModel::SolveStats &stats = application->model()->lastSolveStats();
         ImGui::Text("Last solve: %.2f ms", stats.setupMs + stats.iterateMs);

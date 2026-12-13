@@ -145,7 +145,7 @@ int runPlayback(const PlaybackOptions& options) {
                 std::fprintf(stderr, "Nothing to drive: no binding group follows a joint of this clip.\n");
                 return 1;
             }
-            std::printf("Iterations per frame: %d\n\n", options.iterations);
+            std::printf("Iterations per frame: %d (ARAP; LBS has none)\n\n", options.iterations);
         }
 
         driver.setActive(true);

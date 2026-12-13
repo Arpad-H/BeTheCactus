@@ -175,7 +175,7 @@ int runGame(const PlaybackOptions& options) {
             std::printf("Level:   %s (%s): %zu walls, %s; passed from fit %.0f %% and fill %.0f %%\n", level.name.c_str(),
                         pathToUtf8(utf8ToPath(level.path).filename()).c_str(), level.walls.size(),
                         withClip ? "each comes with its frame of the clip" : "one after the other", level.pass, level.fill);
-            std::printf("Iterations per frame: %d\n", options.iterations);
+            std::printf("Iterations per frame: %d (ARAP; LBS has none)\n", options.iterations);
         }
 
         const Clock::time_point holesStart = Clock::now();

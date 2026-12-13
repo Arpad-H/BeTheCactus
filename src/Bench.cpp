@@ -49,6 +49,7 @@ struct Scenario {
     std::vector<int> lockedRaw;  // raw ids, for setVerticesLocked()
     std::vector<Region> regions;
     std::vector<int> handles;    // merged ids of all regions, region by region
+    std::vector<int> sizes;      // how many of them each region has
     float diagonal = 0.0f;
 };
 
@@ -85,6 +86,7 @@ Scenario buildScenario(const DeformableModel& model) {
         for (int m : g.vertices) g.pivot += rest[m].toEigenVector();
         if (!g.vertices.empty()) g.pivot /= static_cast<float>(g.vertices.size());
         s.handles.insert(s.handles.end(), g.vertices.begin(), g.vertices.end());
+        s.sizes.push_back(static_cast<int>(g.vertices.size()));
     }
     return s;
 }
@@ -122,7 +124,7 @@ Convergence converge(DeformableModel& model, const Scenario& s, const std::vecto
     std::vector<Vector> before;
     for (;;) {
         before = model.currentPositions();
-        model.solveWithTargets(s.handles, targets);
+        model.solveWithTargets(s.handles, targets, s.sizes);
         if (c.iterations == 0) c.firstSetupMs = model.lastSolveStats().setupMs;
         c.iterations += kChunk;
         const std::vector<Vector>& cur = model.currentPositions();
@@ -196,7 +198,7 @@ Tracking runTracking(DeformableModel& model, const Scenario& s, const std::vecto
     std::vector<double> solveMs, frameMs;
     for (std::size_t f = 1; f < targets.size(); ++f) {
         const Clock::time_point t0 = Clock::now();
-        model.solveWithTargets(s.handles, targets[f]);
+        model.solveWithTargets(s.handles, targets[f], s.sizes);
         const Clock::time_point t1 = Clock::now();
         const DeformableModel::SolveStats& stats = model.lastSolveStats();
         solveMs.push_back(stats.setupMs + stats.iterateMs);

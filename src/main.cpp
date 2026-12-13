@@ -238,7 +238,7 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
 
 int main(int argc, char** argv) {
     std::string selectedType = "arap";
-    bool typeGiven = false;
+    std::vector<std::string> variants;  // those named on the command line
     bool isEvalMode = false;
     bool isBenchMode = false;
     bool isPlayMode = false;
@@ -345,15 +345,17 @@ int main(int argc, char** argv) {
         } else if (arg == "--repeats" && i + 1 < argc) {
             evalOptions.repeats = std::max(1, std::atoi(args[++i].c_str()));
         } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae" || arg == "lbs") {
-            selectedType = arg;
-            typeGiven = true;
+            if (std::find(variants.begin(), variants.end(), arg) == variants.end()) variants.push_back(arg);
         } else {
             std::cerr << "Ignoring unknown argument: " << arg << std::endl;
         }
     }
-    if (typeGiven) {  // --bench and --play run all four variants unless one is named
-        benchOptions.variants = { selectedType };
-        playOptions.variants = { selectedType };
+    if (!variants.empty()) {  // --play and --bench run several; everything else takes one
+        selectedType = variants.front();
+        benchOptions.variants = variants;
+        playOptions.variants = variants;
+        if (variants.size() > 1 && !isPlayMode && !isBenchMode)
+            std::cerr << "Only --play and --bench take several variants; using " << selectedType << std::endl;
     }
     std::string windowMesh;  // without --bench, --play or --eval, a mesh argument opens in the window
     if (isPlayMode && !benchOptions.meshes.empty()) {

@@ -38,7 +38,8 @@ enum ARAP_Model {
     SR,
     EIGEN,
     AE,
-    STANDARD
+    STANDARD,
+    LBS  // linear blend skinning: not ARAP, the baseline to compare with
 };
 
 
@@ -64,6 +65,7 @@ public:
     void resetARAPModel();
     void setARAPModel(ARAP_Model model);
     ARAP_Model currentARAPModel() const { return arapModel; }
+    const char* variantName() const;  // the current deformer's command-line name
     // Call when the window size changes: keeps picking, box selection and the projection in sync.
     void onWindowResize();
 
