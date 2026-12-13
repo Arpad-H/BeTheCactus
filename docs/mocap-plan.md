@@ -263,18 +263,33 @@ Open points:
 The game loop, playable with recorded motion, for the cactus and the step 6 characters. Walls with a hole move toward the character. When a wall reaches it, the share of the character inside the hole is the score.
 - **Holes from poses.** A hole is the character's silhouette in a target pose, widened by a margin.
   - The pose is a frame of a clip (`Sample.BVH` or a recorded session), solved to convergence with the character's own binding. So every hole fits a pose the player can reach.
-  - The silhouette is the deformed mesh projected along the wall's direction and rasterized, about 256 pixels high. A mask is used rather than the projected vertices, because a long triangle can leave the hole while all three of its corners are inside.
+  - A second, hidden copy of the character solves the target poses. The character on screen is not disturbed, and the holes do not depend on what drives it (a clip or the live suit).
+  - The silhouette is the deformed mesh projected along the wall's direction. A hole stores the distance to it on a grid, about 256 points over the character's height: positive inside the hole, zero at its edge. A grid is used rather than the projected vertices, because a long triangle can leave the hole while all three of its corners are inside.
   - The margin starts at 5 % of the character's height. For a character that stands on the floor, the hole reaches down to the floor under its locked base.
   - Holes drawn by hand (a polygon in a file) can come later.
-- **Fit.** When the wall reaches the character, its silhouette is rasterized the same way. The fit is the share of the silhouette inside the hole. Above a threshold (start: 95 %) the wall is passed. The vertices outside the hole are known, for the feedback.
+- **Fit.** When the wall reaches the character, its silhouette is rasterized on the same grid. The fit is the share of the silhouette inside the hole. Above a threshold (start: 95 %) the wall is passed.
+  - It is measured at one moment, when the middle of the wall is at the middle of the character. Whether a player has to hold the pose longer is a question for step 9.
 - **Scene.**
-  - A fixed game camera in front of the character, a floor, and the wall: a slab with the hole cut out. It is drawn as a textured quad whose hole pixels are discarded, with a visible edge, so no polygon triangulation is needed (libigl's Triangle module is not in the build).
-  - The wall comes from behind the character toward the camera, so the player sees the hole around the character. While the wall is far away, an outline of the hole at the character's depth shows the target.
-  - At the pass, the score shows and the parts outside the hole flash red.
-- **Levels.** A text file lists the walls: the hole (clip, frame and margin), the approach time, and the pause before the next wall. A Game window chooses a level, starts and stops it, and shows each wall's fit and the total.
-- **Headless test.** `--game level.txt` together with `--play clip` runs a level without a window and prints each wall's fit. In a self-test level the walls pass exactly at the frames their holes were made from, so every wall must fit. Holes from other frames show how the score falls off with the pose.
+  - The wall comes from behind the character toward the camera, so the player sees the hole around the character at all times, and the wall moves toward the player.
+  - The game camera is fixed, in front of the character. It is a perspective camera far away with a narrow view (a long lens): the approach is visible, and the character looks almost as in the projection that is scored.
+  - The wall is a slab. Its front is one quad; the pixels in the hole are discarded, so no polygon triangulation is needed (libigl's Triangle module is not in the build). The sides of the hole are drawn from the hole's outline.
+  - While the wall approaches, an outline of the hole at the character's depth shows the target, and the parts of the character outside the hole turn red.
+  - At the pass, the score shows and the wall turns green or red and fades.
+- **Levels.** A text file lists the walls: the hole (clip, frame and margin), the approach time, and the pause before the next wall. Two timings:
+  - `clip`: each wall arrives when the clip reaches the frame its hole was made from. With the clip driving the character this is a demo, and the self-test.
+  - `sequence`: one wall after the other, for a player.
+- **Game window.** It lists the levels in `assets/levels/`, starts and stops one, and shows each wall's fit and the total. While a level runs, the editing windows are hidden.
+- **Without a window.**
+  - `--game level` together with `--play clip` runs a level headless and prints each wall's fit. In a self-test level the walls pass exactly at the frames their holes were made from, so every wall must fit. Holes from other frames show how the score falls off with the pose.
+  - `--film folder` draws the game into image files instead of a window, to check the scene and for figures and videos.
+- **Items**, one commit each:
+  1. silhouettes, holes, levels, the game logic and the headless run;
+  2. levels for `Sample.BVH`: frames, margin and threshold chosen from the fits of all poses in all holes;
+  3. the scene and `--film`;
+  4. the Game window, the score display and `--game` in the window;
+  5. README and results.
 - Done when: a level of at least 5 walls plays in the window with `Sample.BVH` driving each character at 60 fps, and the self-test level fits every wall (≥ 99 %) for every character.
-- To settle during the step: whether the wall comes from behind or from the front, a perspective or an orthographic game camera, and the margin, threshold and approach time. They are tuned with the clip now, and with players in step 9.
+- To tune with players in step 9: the margin, the threshold and the approach time. Here they are set with the clip.
 
 ### Step 8: study baseline: LBS (M)
 - LBS deformer: the same per-joint transforms, blended with weights computed from the painted groups. libigl's harmonic and bounded biharmonic weights (`igl::harmonic`, `igl::bbw`) are both in the build. Same binding and same input, so the comparison is fair.
