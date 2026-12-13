@@ -12,8 +12,12 @@
 #include <system_error>
 #include <vector>
 
+#include <imgui.h>
+#include <imgui_impl_opengl3.h>
+
 #include "AssetPath.h"
 #include "DeformableModel.h"
+#include "GameOverlay.h"
 #include "GameScene.h"
 #include "ImageFile.h"
 #include "MocapDriver.h"
@@ -54,13 +58,33 @@ bool writeWallImage(const std::string& path, const WallGame::Wall& wall, const s
 // Draws the game as the window does, but into pictures.
 class Film {
 public:
-    Film(const std::string& dir, int width, int height) : m_Dir(dir), m_Width(width), m_Height(height), m_Target(width, height, 4) {}
+    Film(const std::string& dir, int width, int height) : m_Dir(dir), m_Width(width), m_Height(height), m_Target(width, height, 4) {
+        ImGui::CreateContext();
+        ImGui::GetIO().IniFilename = nullptr;  // no window layout to keep
+        ImGui_ImplOpenGL3_Init("#version 410");
+        m_Overlay = std::make_unique<GameOverlay>();
+    }
+    ~Film() {
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui::DestroyContext();
+    }
+    Film(const Film&) = delete;
+    Film& operator=(const Film&) = delete;
 
     bool ready() const { return m_Target.complete(); }
-    void draw(const WallGame& game, DeformableModel& model, const std::string& meshPath) {
+    void draw(const WallGame& game, DeformableModel& model, const MocapDriver& driver, float step) {
         m_Target.bind();
-        m_Scene.draw(game, model, meshPath, m_Width, m_Height);
+        m_Scene.draw(game, model, driver.meshPath(), m_Width, m_Height);
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(static_cast<float>(m_Width), static_cast<float>(m_Height));
+        io.DeltaTime = step;
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui::NewFrame();
+        m_Overlay->draw(game, driver, io.DisplaySize.x, io.DisplaySize.y, true);
+        ImGui::Render();
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         glFinish();  // so that the time it took includes the GPU's work
+        if (const GLenum problem = glGetError()) std::fprintf(stderr, "OpenGL error 0x%x while drawing\n", static_cast<unsigned int>(problem));
     }
     bool save() {  // what was drawn last, as the next picture
         char name[32];
@@ -76,6 +100,7 @@ private:
     int m_Width, m_Height, m_Pictures = 0;
     OffscreenTarget m_Target;
     GameScene m_Scene;
+    std::unique_ptr<GameOverlay> m_Overlay;
 };
 
 }  // namespace
@@ -154,11 +179,17 @@ int runGame(const PlaybackOptions& options) {
         }
 
         const Clock::time_point holesStart = Clock::now();
-        while (game.phase() == WallGame::Phase::Preparing) game.update(0.0f);
+        const float step = driver.clip()->frameTime();
+        while (game.phase() == WallGame::Phase::Preparing) {
+            if (film) {
+                film->draw(game, *model, driver, step);
+                if (!film->save()) return 1;
+            }
+            game.update(0.0f);
+        }
         std::printf("\n%s: %zu holes made in %.0f ms\n%5s %7s %8s %10s  %-17s %-17s\n", variant.c_str(), game.walls().size(),
                     milliseconds(holesStart), "wall", "hole of", "margin", "arrives at", "fit (worst part)", "fill (worst part)");
 
-        const float step = driver.clip()->frameTime();
         double gameMs = 0.0, gameMaxMs = 0.0, worst = 1.0;
         std::vector<double> frameMs;  // with a film: solving, scoring and drawing
         int frames = 0;
@@ -173,7 +204,7 @@ int runGame(const PlaybackOptions& options) {
             gameMs += ms;
             gameMaxMs = std::max(gameMaxMs, ms);
             if (film) {
-                film->draw(game, *model, meshPath);
+                film->draw(game, *model, driver, step);
                 frameMs.push_back(milliseconds(frameStart));
                 if (frames % options.filmEvery == 0 && !film->save()) return 1;
             }
@@ -211,6 +242,12 @@ int runGame(const PlaybackOptions& options) {
                     variant.c_str(), game.passedCount(), game.walls().size(), 100.0f * game.averageFit(), 100.0 * worst,
                     gameMs / std::max(frames, 1), gameMaxMs);
         if (film && !frameMs.empty()) {
+            for (int i = 0; i < static_cast<int>(2.0f / step); ++i) {  // the result at the end, for two seconds
+                driver.update(step);
+                game.update(step);
+                film->draw(game, *model, driver, step);
+                if (i % options.filmEvery == 0 && !film->save()) return 1;
+            }
             const std::size_t slow = static_cast<std::size_t>(std::count_if(frameMs.begin(), frameMs.end(), [](double ms) { return ms > 1000.0 / 60.0; }));
             double sum = 0.0;
             for (double ms : frameMs) sum += ms;

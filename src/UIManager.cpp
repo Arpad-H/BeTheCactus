@@ -33,6 +33,7 @@ UIManager::UIManager() {
     noShadingIconID = (intptr_t) noShadingButtonTex->getTextureID();
 
     scanAssetDirectory();
+    scanLevels();
 }
 
 UIManager::~UIManager() {
@@ -215,14 +216,149 @@ void UIManager::showHUD(float dtime) {
         ticks = 0;
     }
     showSceneStats();
+    if (application->game().phase() != WallGame::Phase::Off) {  // the game's own picture: nothing to edit
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        m_GameOverlay.draw(application->game(), application->mocap(), size.x, size.y, application->showPlayer);
+        showGameWindow();
+        ImGui::SetNextFrameWantCaptureMouse(true);  // the mouse must not move the normal view's camera meanwhile
+        return;
+    }
     showShadingMenu();
     showVertexMarkingMenu();
     showModelSelection();
     showMocapWindow();
+    showGameWindow();
+}
+
+void UIManager::scanLevels() {
+    const std::string chosen = m_Level < static_cast<int>(m_Levels.size()) ? m_Levels[m_Level].path : std::string();
+    m_Levels.clear();
+    m_Level = 0;
+    for (const std::string &path: levelFiles()) {
+        LevelFile file;
+        file.path = path;
+        file.level.load(path, file.error);
+        m_Levels.push_back(std::move(file));
+    }
+    // first the levels that come with the clip: they need no live player
+    std::stable_partition(m_Levels.begin(), m_Levels.end(), [](const LevelFile &file) {
+        return file.error.empty() && file.level.timing == WallLevel::Timing::Clip;
+    });
+    selectLevel(chosen);
+}
+
+void UIManager::selectLevel(const std::string &path) {
+    for (int i = 0; i < static_cast<int>(m_Levels.size()); ++i)
+        if (m_Levels[i].path == path) m_Level = i;
+}
+
+void UIManager::playLevel(const std::string &path) {
+    m_GameError.clear();
+    if (!application->startGame(path, m_GameError) && m_GameError.empty()) m_GameError = "unknown problem";
+}
+
+void UIManager::showGameWindow() {
+    const WallGame &game = application->game();
+    const bool on = game.phase() != WallGame::Phase::Off;
+    // at the right edge; it goes back there when the main window's width changes, so that it does not end
+    // up in front of the character
+    const float width = ImGui::GetIO().DisplaySize.x;  // 0 while minimized
+    const bool resized = width > 0.0f && m_LastWidth > 0.0f && width != m_LastWidth;
+    if (width > 0.0f) m_LastWidth = width;
+    ImGui::SetNextWindowPos(ImVec2(width - 10, 10), resized ? ImGuiCond_Always : ImGuiCond_FirstUseEver, ImVec2(1, 0));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(300, 0), ImVec2(300, FLT_MAX));
+    ImGui::Begin("Wall game", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+
+    if (!on) {
+        if (m_Levels.empty()) ImGui::TextDisabled("No levels in assets/levels");
+        auto label = [](const LevelFile &file) {
+            return file.error.empty() ? file.level.name : pathToUtf8(utf8ToPath(file.path).filename()) + " (cannot be read)";
+        };
+        ImGui::SetNextItemWidth(-1);
+        if (!m_Levels.empty() && ImGui::BeginCombo("##level", label(m_Levels[m_Level]).c_str())) {
+            if (ImGui::IsWindowAppearing()) scanLevels();  // files may have changed
+            for (int i = 0; i < static_cast<int>(m_Levels.size()); ++i) {
+                ImGui::PushID(i);
+                if (ImGui::Selectable(label(m_Levels[i]).c_str(), i == m_Level)) {
+                    m_Level = i;
+                    m_GameError.clear();
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        const LevelFile *file = m_Levels.empty() ? nullptr : &m_Levels[m_Level];
+        if (file && file->error.empty()) {
+            const WallLevel &level = file->level;
+            ImGui::TextWrapped(level.timing == WallLevel::Timing::Clip
+                                   ? "%zu walls that come with the clip: each arrives at the frame its hole was made from."
+                                   : "%zu walls for a live player, one after the other. The clip does not follow them.",
+                               level.walls.size());
+            ImGui::TextWrapped("A wall is passed from fit %.0f %% and fill %.0f %%.", level.pass, level.fill);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Every part of the character (what one joint drives, and the body) counts on its own.\n"
+                                  "Fit: the share of the part that is inside the hole. The worst part decides.\n"
+                                  "Fill: the share of the part's place in the hole that the character covers.");
+        } else if (file) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+            ImGui::TextWrapped("%s", file->error.c_str());
+            ImGui::PopStyleColor();
+        }
+        ImGui::BeginDisabled(!file || !file->error.empty());
+        if (ImGui::Button("Play##game", ImVec2(80, 0))) playLevel(std::string(file->path));
+        ImGui::EndDisabled();
+    } else {
+        selectLevel(game.level().path);  // it may have been started from the command line
+        ImGui::TextWrapped("%s", game.level().name.c_str());
+        if (ImGui::Button(game.playing() ? "Stop (Esc)" : "Close (Esc)", ImVec2(100, 0))) application->stopGame();
+        if (game.phase() != WallGame::Phase::Off) {
+            ImGui::SameLine();
+            if (ImGui::Button("Start again")) playLevel(std::string(game.level().path));
+        }
+    }
+    ImGui::Checkbox("Outline of the next hole", &application->showTarget);
+    ImGui::Checkbox("Misfits in red", &application->showMisfit);
+    ImGui::Checkbox("The player's skeleton", &application->showPlayer);
+
+    if (game.phase() != WallGame::Phase::Off) {
+        const int rows = static_cast<int>(game.walls().size());
+        const float rowHeight = ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().CellPadding.y;
+        const ImVec2 size(0, rowHeight * static_cast<float>(std::min(rows, 16) + 1) + 2.0f);  // with the header; a longer level scrolls
+        if (ImGui::BeginTable("walls", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, size)) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Wall");
+            ImGui::TableSetupColumn("Fit");
+            ImGui::TableSetupColumn("Fill");
+            ImGui::TableSetupColumn("Result");
+            ImGui::TableHeadersRow();
+            for (int i = 0; i < rows; ++i) {
+                const WallGame::Wall &wall = game.walls()[static_cast<std::size_t>(i)];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", i + 1);
+                ImGui::TableNextColumn();
+                if (wall.scored) ImGui::Text("%.1f %%", 100.0f * wall.score.fit);
+                ImGui::TableNextColumn();
+                if (wall.scored) ImGui::Text("%.1f %%", 100.0f * wall.score.fill);
+                ImGui::TableNextColumn();
+                if (wall.scored && wall.passed) ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "passed");
+                else if (wall.scored) ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "missed");
+                else if (i == game.nextWall() && game.phase() == WallGame::Phase::Running) ImGui::TextDisabled("next");
+            }
+            ImGui::EndTable();
+        }
+        ImGui::Text("Passed %d of %d, average fit %.1f %%", game.passedCount(), rows, 100.0f * game.averageFit());
+    }
+    if (!m_GameError.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+        ImGui::TextWrapped("Cannot play: %s", m_GameError.c_str());
+        ImGui::PopStyleColor();
+    }
+    ImGui::End();
 }
 
 void UIManager::showMocapWindow() {
-    ImGui::SetNextWindowPos(ImVec2(10, 300), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(10, 325), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(340, 0), ImGuiCond_FirstUseEver);
     ImGui::Begin("Motion capture");
     MocapDriver &mocap = application->mocap();

@@ -34,6 +34,7 @@ set(ARAP_SOURCES
     src/Color.cpp
     src/DeformableModel.cpp
     src/EigenARAPModel.cpp
+    src/GameOverlay.cpp
     src/GameRun.cpp
     src/GameScene.cpp
     src/ImageFile.cpp
@@ -84,6 +85,7 @@ set(ARAP_HEADERS
     src/Color.h
     src/DeformableModel.h
     src/EigenARAPModel.h
+    src/GameOverlay.h
     src/GameRun.h
     src/GameScene.h
     src/ImageFile.h

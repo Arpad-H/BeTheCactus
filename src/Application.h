@@ -5,6 +5,8 @@
 
 #include <stdio.h>
 #include <list>
+#include <memory>
+#include <string>
 #include "Camera.h"
 #include <chrono>
 #include <algorithm>
@@ -16,12 +18,14 @@
 #include "TransformGizmo.h"
 #include "DeformableModel.h"
 #include "MocapDriver.h"
+#include "WallGame.h"
 
 #include "UIManager.h"
 #include "Shaders/ConstantShader.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/PointShader.h"
 #include "AssetPath.h"
+class GameScene;
 class UIManager;
 
 enum class DragOwner
@@ -42,7 +46,8 @@ class Application {
 public:
     typedef std::list<DeformableModel*> ModelList;
     Application(GLFWwindow* pWin, std::string modelType = "arap");
-    void start();
+    ~Application();
+    void start();  // after the ImGui context was created: the UI loads its fonts
 
     // Moves the movable vertices by the gizmo's offset since the drag started.
     void updateAndDeformModel(Vector offset);
@@ -73,6 +78,15 @@ public:
     bool showSkeleton = true;  // draw the clip's skeleton beside the mesh
     bool showGroups = true;    // draw the binding's groups in their colours
     static Color groupColor(int group);
+
+    // The wall game: while a level is on, its scene replaces the normal view and the editing windows are
+    // hidden. Another mesh or ARAP variant, or a reset, ends it.
+    bool startGame(const std::string& levelPath, std::string& error);
+    void stopGame();
+    const WallGame& game() const { return m_Game; }
+    bool showTarget = true;  // the next hole's outline at the character
+    bool showMisfit = true;  // what is outside the next hole turns red
+    bool showPlayer = true;  // the player's skeleton in a corner
 
     // Painting the binding: while a tool is on, every box selection edits the binding instead of the
     // gizmo's sets, and motion capture is off. A right click in the scene turns the tool off.
@@ -119,6 +133,8 @@ private:
 
     MocapDriver m_Mocap;
     bool m_WasLive = false;  // the live stream was the motion source in the previous frame
+    WallGame m_Game;
+    std::unique_ptr<GameScene> m_GameScene;  // made when the first level starts
     BindingTool m_BindingTool = BindingTool::None;
     int m_PaintGroup = 0;
 

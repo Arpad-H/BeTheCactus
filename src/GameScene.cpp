@@ -16,7 +16,8 @@
 namespace {
 
 const float kViewAngle = 22.0f * 3.14159265f / 180.0f;  // vertical; narrow, so that there is little perspective
-const float kRoomAbove = 1.22f, kRoomBeside = 1.12f;    // what is visible at the character, in wall heights and widths
+const float kRoomAbove = 1.32f, kRoomBeside = 1.12f;    // what is visible at the character, in wall heights and widths
+const float kPictureRise = 0.045f;     // the picture's middle is this much higher, in picture heights: room for the score below
 const float kCameraRise = 0.12f;       // the camera's height over the wall's middle, in camera distances
 const float kStartDistance = 2.2f;     // a wall appears this far behind the character, in camera distances
 const float kWallThickness = 0.10f;    // in character heights
@@ -65,6 +66,7 @@ public:
         m_View.identity();
         m_View.lookAt(target, Vector(0.0f, 1.0f, 0.0f), m_Position);
         m_Projection.perspective(kViewAngle, aspect, 0.05f * distance, (2.0f + 2.0f * kStartDistance) * distance);
+        m_Projection.m12 = -2.0f * kPictureRise;  // moves the whole picture up, without tilting the camera
     }
     void update(bool) override {}
     const Engine::Matrix& getViewMatrix() const override { return m_View; }

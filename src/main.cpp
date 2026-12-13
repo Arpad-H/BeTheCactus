@@ -15,6 +15,7 @@
 #include "MocopiTools.h"
 #include "Playback.h"
 #include "UIManager.h"
+#include "WallLevel.h"
 #include "Shaders/PhongShader.h"
 #include "Shaders/ConstantShader.h"
 #include "Camera.h"
@@ -405,6 +406,11 @@ int main(int argc, char** argv) {
     }
 
     Application App(window, selectedType);
+    // after the Application set its scroll callback (ImGui calls it on), before the UI loads its fonts
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplOpenGL3_Init("#version 410");
     App.start();
     g_App = &App;
     if (!windowMesh.empty()) {  // with its saved binding, if there is one
@@ -426,13 +432,9 @@ int main(int argc, char** argv) {
             std::cerr << "Cannot listen for mocopi: " << error << std::endl;
         else if (live && !liveRecording.empty() && !mocap.startLiveRecording(liveRecording, error))
             std::cerr << "Cannot record to " << liveRecording << ": " << error << std::endl;
+        if (!playOptions.level.empty() && !App.startGame(resolveLevelPath(playOptions.level), error))
+            std::cerr << "Cannot play the level " << playOptions.level << ": " << error << std::endl;
     }
-
-
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGui_ImplGlfw_InitForOpenGL(window, true);
-    ImGui_ImplOpenGL3_Init("#version 410");
 
     while (!glfwWindowShouldClose(window)) {
         ImGui_ImplOpenGL3_NewFrame();
@@ -474,8 +476,14 @@ int main(int argc, char** argv) {
 void processInput(GLFWwindow *window) {
     // Keys typed into a text field (a clip or binding path) belong to that field.
     const bool typing = ImGui::GetIO().WantTextInput;
-    if (!typing && glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-        glfwSetWindowShouldClose(window, true);
+    // Esc ends a running wall game first; pressed again, it closes the window.
+    static bool escapeWasDown = false;
+    const bool escapeDown = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
+    if (!typing && escapeDown && !escapeWasDown) {
+        if (g_App && g_App->game().phase() != WallGame::Phase::Off) g_App->stopGame();
+        else glfwSetWindowShouldClose(window, true);
+    }
+    escapeWasDown = escapeDown;
 
     // 'r' resets the model once per key press (not on every frame while the key is held)
     static bool resetKeyWasDown = false;

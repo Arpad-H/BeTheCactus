@@ -4,7 +4,13 @@
 #define ARAP_VISUALIZER_UIMANAGER_H
 #include <imgui.h>
 
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "Application.h"
+#include "GameOverlay.h"
+#include "WallLevel.h"
 class Application;
 class UIManager {
 
@@ -28,6 +34,8 @@ public:
     void showMocapWindow();
 
     void showLiveSection();  // part of the motion capture window: mocopi's live stream
+
+    void showGameWindow();  // the wall game: choose, start and stop a level, and its results
 
     void showHUD(float dtime);
 
@@ -58,6 +66,19 @@ protected:
     std::vector<std::string> m_LocalAddresses;  // where the phone sends to, looked up once per listening
     bool m_LocalAddressesKnown = false;
     std::string m_LiveRecording;           // base path of the running recording
+    GameOverlay m_GameOverlay;             // the score display
+    struct LevelFile {
+        std::string path;
+        WallLevel level;
+        std::string error;                 // why it cannot be read; empty if it can
+    };
+    std::vector<LevelFile> m_Levels;       // the files in assets/levels/
+    int m_Level = 0;
+    std::string m_GameError;               // why the last level could not start
+    float m_LastWidth = 0.0f;              // of the main window, when the Game window was drawn last
+    void scanLevels();
+    void selectLevel(const std::string &path);  // in the list, if it is there
+    void playLevel(const std::string &path);
     enum class BindingAction { Automatic, Clear, Load };
     BindingAction m_PendingBindingAction = BindingAction::Automatic;  // waiting for "Replace it"
     float time = 0;

@@ -4,6 +4,8 @@
 #include "Application.h"
 
 #include <cassert>
+#include "GameScene.h"
+#include "WallLevel.h"
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include <math.h>
@@ -23,6 +25,7 @@
 
 
  DeformableModel * Application::loadModel(const std::string &string) {
+    stopGame();  // it plays with the model that goes now
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;
 
@@ -74,6 +77,8 @@ Application::Application(GLFWwindow *pWin, std::string modelType)
     }
     loadModel(objectPath);
 }
+
+Application::~Application() = default;
 
 void Application::onWindowResize() {
     int w = 0, h = 0;
@@ -228,6 +233,7 @@ void Application::update(float deltaTime) {
     if (m_Mocap.live() && !m_WasLive && !m_Mocap.active() && m_Mocap.ready() && m_BindingTool == BindingTool::None)
         setMocapActive(true);
     m_WasLive = m_Mocap.live();
+    m_Game.update(deltaTime);  // after the driver: it looks at the pose that is shown
 
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;
@@ -241,6 +247,18 @@ void Application::updateAndDeformModel(Vector offset) {
 }
 
 void Application::draw() {
+    if (m_Game.phase() != WallGame::Phase::Off && !Models.empty()) {
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(pWindow, &width, &height);
+        m_GameScene->showTarget = showTarget;
+        m_GameScene->showMisfit = showMisfit;
+        m_GameScene->draw(m_Game, *Models.front(), m_Mocap.meshPath(), width, height);
+        uiManager->showHUD(deltaTime);
+        const GLenum gameError = glGetError();
+        assert(gameError == 0);
+        (void)gameError;
+        return;
+    }
     // clear screen
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
@@ -390,6 +408,8 @@ void Application::draw() {
 }
 
 void Application::end() {
+    stopGame();
+    m_GameScene.reset();
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;
 
@@ -440,6 +460,7 @@ void Application::toggleVertices() {
 void Application::resetARAPModel() {
     // Only one model is ever loaded; this used to require two and therefore never reset anything.
     if (Models.empty()) return;
+    stopGame();
     setMocapActive(false);  // 'r' also ends motion capture: it clears the constraints the binding set
     m_BindingTool = BindingTool::None;
     Models.front()->resetVertices();
@@ -463,6 +484,23 @@ void Application::setBindingTool(BindingTool tool) {
     if (tool != BindingTool::None) vertexSelectionMode = NOSELECTION;
     m_BindingTool = tool;
 }
+
+bool Application::startGame(const std::string& levelPath, std::string& error) {
+    WallLevel level;
+    if (!level.load(levelPath, error)) return false;
+    if (Models.empty()) {
+        error = "there is no character";
+        return false;
+    }
+    static const char* const variants[] = { "sr", "eigen", "ae", "arap" };  // ARAP_Model order
+    if (!m_Game.start(level, m_Mocap, *Models.front(), variants[arapModel], error)) return false;
+    if (!m_Mocap.active()) setMocapActive(true);
+    m_BindingTool = BindingTool::None;
+    if (!m_GameScene) m_GameScene = std::make_unique<GameScene>();
+    return true;
+}
+
+void Application::stopGame() { m_Game.stop(); }
 
 bool Application::startMocap(const std::string& clipPath, std::string& error) {
     if (!m_Mocap.loadClip(clipPath, error)) return false;
