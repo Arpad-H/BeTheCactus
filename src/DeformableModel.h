@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "BlendWeights.h"
 #include "Model.h"
 #include "Vector.h"
 
@@ -72,6 +73,7 @@ public:
     // list, the next groupSizes[1], and so on; empty: all of them. ARAP does not need it, blending does.
     bool solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets,
                           const std::vector<int>& groupSizes = {});
+    virtual void setBlendWeights(BlendWeights) {}  // only linear blend skinning has weights
 
     // Region drag (the GUI gizmo): every movable vertex follows the same offset from the position
     // it had at beginHandleDrag(); locked vertices stay put.

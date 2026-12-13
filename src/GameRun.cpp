@@ -162,6 +162,7 @@ int runGame(const PlaybackOptions& options) {
             std::fprintf(stderr, "Cannot draw pictures of %d x %d pixels\n", options.filmWidth, options.filmHeight);
             return 1;
         }
+        if (variants.size() > 1) std::fprintf(stderr, "A film shows one deformer: %s\n", variants.front().c_str());
         variants.resize(1);
     }
 

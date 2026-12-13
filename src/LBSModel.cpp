@@ -12,6 +12,7 @@
 #include <Eigen/Geometry>
 #include <Eigen/SVD>
 #include <igl/bbw.h>
+#include <igl/harmonic.h>
 
 namespace {
 
@@ -21,6 +22,12 @@ const int kWeightIterations = 100;  // of the active set method, per handle
 
 LBSModel::LBSModel(const char* modelFile, bool fitSize, Vector initScale) : DeformableModel(modelFile, fitSize, initScale) {
     std::cout << "LBSModel: " << mergedVertexCount() << " solver vertices (" << getVertexCount() << " render vertices)" << std::endl;
+}
+
+void LBSModel::setBlendWeights(BlendWeights weights) {
+    if (weights == m_WeightsKind) return;
+    m_WeightsKind = weights;
+    m_WeightsFor.clear();  // the next solve computes them
 }
 
 void LBSModel::solve(const std::vector<int>&, const std::vector<uint8_t>&) {
@@ -80,11 +87,18 @@ bool LBSModel::computeWeights() {
         }
     }
 
-    igl::BBWData settings;
-    settings.active_set_params.max_iter = kWeightIterations;
     Eigen::MatrixXd weights;
-    if (!igl::bbw(positions, triangles, vertices, values, settings, weights) || !weights.allFinite()) return false;
-    // each handle's weight was computed on its own: scale the weights of a vertex to a sum of 1, as in the paper
+    bool found = false;
+    if (m_WeightsKind == BlendWeights::Harmonic) {
+        found = igl::harmonic(positions, triangles, vertices, values, 1, weights);
+    } else {
+        igl::BBWData settings;
+        settings.active_set_params.max_iter = kWeightIterations;
+        found = igl::bbw(positions, triangles, vertices, values, settings, weights);
+    }
+    if (!found || !weights.allFinite()) return false;
+    // bounded weights were computed handle by handle: scale the weights of a vertex to a sum of 1, as in the
+    // paper (harmonic ones have that sum already, and the limits only matter at very blunt triangles)
     m_Weights = weights.cwiseMax(0.0).cwiseMin(1.0);
     const Eigen::VectorXd sums = m_Weights.rowwise().sum();
     if (sums.minCoeff() <= 0.0) return false;

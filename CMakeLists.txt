@@ -80,6 +80,7 @@ set(ARAP_HEADERS
     src/Application.h
     src/AssetPath.h
     src/Bench.h
+    src/BlendWeights.h
     src/BaseModel.h
     src/Bvh.h
     src/Camera.h

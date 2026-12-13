@@ -84,7 +84,7 @@ void printPlaybackSetup(const MocapDriver& driver, const DeformableModel& model,
     std::printf("Binding: %s: %zu locked", driver.bindingOrigin().c_str(), b.locked.size());
     for (const BindingGroup& g : b.groups)
         std::printf("; %s (%s, %zu vertices)", g.joint.c_str(), groupModeName(g.mode), g.vertices.size());
-    std::printf("\n");
+    std::printf("\nLBS:     %s weights\n", b.lbsWeights == BlendWeights::Harmonic ? "harmonic" : "bounded biharmonic");
     for (const std::string& w : driver.warnings()) std::printf("Warning: %s\n", w.c_str());
 }
 

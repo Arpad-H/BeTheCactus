@@ -74,6 +74,10 @@ const char* axisName(SourceAxis axis) {
     }
 }
 
+const char* blendWeightsName(BlendWeights weights) {
+    return weights == BlendWeights::Harmonic ? "harmonic" : "bounded";
+}
+
 const char* groupModeName(GroupMode mode) {
     switch (mode) {
         case GroupMode::Move: return "move";
@@ -124,6 +128,7 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
         << "facing " << axisName(facing) << "\n"
         << "scale " << scale << "\n"
         << "root " << root << "\n"
+        << "lbs_weights " << blendWeightsName(lbsWeights) << "\n"
         << "locked";
     writeIds(out, locked);
     out << "\n";
@@ -220,6 +225,11 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             if (!parseFloat(word, b.scale) || !(b.scale > 0.0f)) return fail("expected a positive scale, found '" + word + "'");
         } else if (key == "root") {
             b.root = word;
+        } else if (key == "lbs_weights") {
+            const std::string w = lowerCase(word);
+            if (w == "bounded") b.lbsWeights = BlendWeights::Bounded;
+            else if (w == "harmonic") b.lbsWeights = BlendWeights::Harmonic;
+            else return fail("expected 'bounded' or 'harmonic', found '" + word + "'");
         } else if (key == "from") {
             b.groups.back().from = word;
         } else if (key == "gain") {

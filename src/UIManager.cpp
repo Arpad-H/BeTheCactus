@@ -442,10 +442,16 @@ void UIManager::showMocapWindow() {
 
     // ---- solver
     ImGui::SeparatorText("Solver");
-    int iterations = mocap.iterationsPerFrame();
-    ImGui::BeginDisabled(application->currentARAPModel() == LBS);  // it has none
-    if (ImGui::SliderInt("Iterations / frame", &iterations, 1, 50)) mocap.setIterationsPerFrame(iterations);
-    ImGui::EndDisabled();
+    if (application->currentARAPModel() == LBS) {  // it has weights instead of iterations
+        int weights = static_cast<int>(mocap.binding().lbsWeights);
+        if (ImGui::Combo("Weights", &weights, "Bounded biharmonic\0Harmonic\0")) mocap.setLbsWeights(static_cast<BlendWeights>(weights));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("How far each group's motion reaches. Bounded biharmonic weights are smooth at the groups'\n"
+                              "edges, harmonic weights fall off faster. The choice is saved with the binding.");
+    } else {
+        int iterations = mocap.iterationsPerFrame();
+        if (ImGui::SliderInt("Iterations / frame", &iterations, 1, 50)) mocap.setIterationsPerFrame(iterations);
+    }
     if (mocap.active() && application->model()) {
         const DeformableModel::SolveStats &stats = application->model()->lastSolveStats();
         ImGui::Text("Last solve: %.2f ms", stats.setupMs + stats.iterateMs);

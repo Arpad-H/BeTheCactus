@@ -75,13 +75,13 @@ public:
     bool liveRecording() const { return m_LiveLog.is_open(); }
 
     // ---- mesh and binding
-    // Call whenever a model is loaded (also for another ARAP variant of the same mesh). For the same mesh
+    // Call whenever a model is loaded (also for another deformer of the same mesh). For the same mesh
     // file the binding is kept. For another mesh, the binding saved next to it (defaultBindingPath()) is
     // loaded if there is one and it fits, otherwise the automatic binding is made. If the driver is
     // active, the new model is driven right away.
     void setModel(DeformableModel* model, const std::string& meshPath);
     const MocapBinding& binding() const { return m_Binding; }
-    void useAutoBinding();  // keeps the mapping and the other settings
+    void useAutoBinding();  // keeps the mapping and the other settings, except the LBS weights
     // Where the binding came from: "automatic", "loaded from <file>", "saved to <file>" or "cleared".
     const std::string& bindingOrigin() const { return m_BindingOrigin; }
     // Keeps the current binding on failure (unreadable file, made for another mesh, bad ids).
@@ -99,6 +99,7 @@ public:
     void setMapping(MocapMapping mapping);  // also moves the groups to the other side's joints (and start joints)
     void setIgnoreTurns(bool ignore);
     void setScale(float multiplier);
+    void setLbsWeights(BlendWeights weights);
     void calibrate();  // the pose shown now becomes the reference pose
 
     // ---- binding edits (the painting tools); vertex ids are render ids, as the box selection gives them

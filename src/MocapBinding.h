@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "BlendWeights.h"
 #include "Pose.h"
 
 class DeformableModel;
@@ -38,7 +39,7 @@ struct BindingGroup {
 
 // Which vertices follow which joint, which stay locked, and how the motion is mapped onto the mesh.
 // Saved as a text file. Vertex ids are solver ids (DeformableModel::restPositions() order), so the
-// binding fits every ARAP variant of the same mesh.
+// binding fits every deformer of the same mesh.
 struct MocapBinding {
     std::string mesh;             // file name of the mesh it was made for (informational)
     int vertexCount = 0;          // solver vertex count of that mesh
@@ -48,6 +49,7 @@ struct MocapBinding {
     SourceAxis facing = SourceAxis::Auto;
     float scale = 1.0f;           // multiplier on the automatic motion scale
     std::string root = "root";    // positions are measured relative to this joint
+    BlendWeights lbsWeights = BlendWeights::Bounded;  // what suits these groups; only for linear blend skinning
     std::vector<int> locked;      // solver vertex ids that never move
     std::vector<BindingGroup> groups;
 
@@ -88,5 +90,6 @@ const std::vector<std::string>& mocopiJointNames();
 
 const char* mappingName(MocapMapping mapping);  // "mirror", "anatomical"
 const char* axisName(SourceAxis axis);          // "auto", "+X", ...
+const char* blendWeightsName(BlendWeights weights);  // "bounded", "harmonic"
 const char* groupModeName(GroupMode mode);      // "move", "rotate", "aim"
 bool parseGroupMode(const std::string& word, GroupMode& mode);

@@ -333,6 +333,12 @@ void MocapDriver::setScale(float multiplier) {
     bindingChanged(false);
 }
 
+void MocapDriver::setLbsWeights(BlendWeights weights) {
+    if (weights == m_Binding.lbsWeights) return;
+    m_Binding.lbsWeights = weights;
+    bindingChanged(false);
+}
+
 // ---------------------------------------------------------------- binding edits
 
 std::vector<std::string> MocapDriver::jointNames() const {
@@ -632,6 +638,7 @@ void MocapDriver::prepare() {
     m_BodyPositions.clear();
     m_BodyRotations.clear();
     if (!m_Model) return;
+    m_Model->setBlendWeights(m_Binding.lbsWeights);
 
     for (const BindingGroup& group : m_Binding.groups) {
         std::vector<int> raw;
