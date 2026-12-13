@@ -24,11 +24,9 @@ struct VariantResult {
     std::string variant;
     int frames = 0;
     double seconds = 0.0;                         // wall time of the whole run
-    double firstMs = 0.0;                         // first frame, includes the factorization
+    double firstMs = 0.0;                         // first frame, includes the factorization or LBS's weights
     double meanMs = 0.0, p95Ms = 0.0, maxMs = 0.0;  // the other frames
-    double volumeMin = 0.0, volumeMax = 0.0;      // % of the rest volume
-    double isoMean = 0.0, isoMax = 0.0;
-    double confMean = 0.0, confMax = 0.0;         // degrees
+    ShapeSummary shape;
     double jumpMax = 0.0;                         // largest vertex move between two frames (from frame 2 on), % of the diagonal
     int jumpFrame = 0;
     int jumpVertex = 0;
@@ -100,7 +98,7 @@ int runPlayback(const PlaybackOptions& options) {
             return 1;
         }
         csv << "variant,frame,time_s,solve_ms,refactored,volume_pct,isometric,conformal_deg,max_jump_pct,max_jump_vertex,"
-               "target_jump_pct,max_disp_pct\n";
+               "target_jump_pct,max_disp_pct,self_intersections\n";
     }
     if (!options.objFrames.empty()) {
         std::error_code ignored;  // a folder that cannot be made shows up as a file that cannot be written
@@ -158,13 +156,12 @@ int runPlayback(const PlaybackOptions& options) {
             hi = Vector(std::max(hi.X, v.X), std::max(hi.Y, v.Y), std::max(hi.Z, v.Z));
         }
         const double diagonal = (hi - lo).length();
-        const double restVolume = calculateMeshVolume(*model, rest);
+        if (const int crossings = countSelfIntersections(*model, rest))
+            std::printf("The mesh passes through itself even at rest: %d pairs of triangles\n", crossings);
 
         VariantResult r;
         r.variant = variant;
         r.frames = frames;
-        r.volumeMin = 1e300;
-        r.volumeMax = -1e300;
         std::vector<double> solveMs;
         std::vector<Vector> previous = rest;
         std::vector<Vector> previousTargets;
@@ -177,9 +174,7 @@ int runPlayback(const PlaybackOptions& options) {
             const double ms = stats.setupMs + stats.iterateMs;
             const std::vector<Vector>& current = model->currentPositions();
 
-            const double volume = restVolume > 0.0 ? 100.0 * calculateMeshVolume(*model, current) / restVolume : 0.0;
-            const double iso = calculateIsometricDistortion(*model, current, rest);
-            const double conf = calculateConformalDistortion(*model, current, rest);
+            const ShapeMeasures shape = measureShape(*model);
             double jump = 0.0, disp = 0.0, targetJump = 0.0;
             int jumpVertex = 0;
             for (std::size_t i = 0; i < current.size(); ++i) {
@@ -203,12 +198,7 @@ int runPlayback(const PlaybackOptions& options) {
 
             if (f == 0) r.firstMs = ms;
             else solveMs.push_back(ms);
-            r.volumeMin = std::min(r.volumeMin, volume);
-            r.volumeMax = std::max(r.volumeMax, volume);
-            r.isoMean += iso;
-            r.isoMax = std::max(r.isoMax, iso);
-            r.confMean += conf;
-            r.confMax = std::max(r.confMax, conf);
+            r.shape.add(shape);
             if (f > 1 && jump > r.jumpMax) {  // frame 1 may jump in the data: mocopi clips start with a T-pose
                 r.jumpMax = jump;
                 r.jumpFrame = f;
@@ -225,16 +215,14 @@ int runPlayback(const PlaybackOptions& options) {
             }
             if (csv.is_open()) {
                 char row[256];
-                std::snprintf(row, sizeof row, "%s,%d,%.4f,%.4f,%d,%.4f,%.6f,%.4f,%.4f,%d,%.4f,%.4f\n", variant.c_str(),
-                              f, f * static_cast<double>(clip.frameTime()), ms, stats.refactored ? 1 : 0, volume, iso,
-                              conf, jump, jumpVertex, targetJump, disp);
+                std::snprintf(row, sizeof row, "%s,%d,%.4f,%.4f,%d,%.4f,%.6f,%.4f,%.4f,%d,%.4f,%.4f,%d\n", variant.c_str(),
+                              f, f * static_cast<double>(clip.frameTime()), ms, stats.refactored ? 1 : 0, shape.volume,
+                              shape.isometric, shape.conformal, jump, jumpVertex, targetJump, disp, shape.selfIntersections);
                 csv << row;
             }
         }
         r.seconds = std::chrono::duration<double>(Clock::now() - start).count();
         r.jumpRest = rest[r.jumpVertex];
-        r.isoMean /= std::max(frames, 1);
-        r.confMean /= std::max(frames, 1);
         for (double ms : solveMs) r.meanMs += ms;
         r.meanMs /= std::max<std::size_t>(solveMs.size(), 1);
         r.p95Ms = percentile(solveMs, 0.95);
@@ -246,17 +234,19 @@ int runPlayback(const PlaybackOptions& options) {
         driver.setModel(nullptr, meshPath);  // the model is destroyed at the end of this iteration
     }
 
-    std::printf("\n%-6s | %-23s | %7s | %-15s | %-17s | %-15s | %-26s | %-11s | %s\n", "", "solve ms mean/p95/max",
+    std::printf("\n%-6s | %-24s | %7s | %-15s | %-18s | %-15s | %-26s | %-11s | %-10s | %s\n", "", "solve ms mean/p95/max",
                 "1st ms", "volume %", "isometric mean/max", "conformal deg", "max jump % (frame, vertex)",
-                "target jump", "max disp %");
+                "target jump", "max disp %", "self-intersections");
     for (const VariantResult& r : results)
-        std::printf("%-6s | %6.3f / %6.3f / %6.3f | %7.2f | %6.2f - %6.2f | %7.4f / %7.4f | %6.2f / %6.2f | %7.3f (%5d, %5d) | %11.3f | %6.2f\n",
-                    r.variant.c_str(), r.meanMs, r.p95Ms, r.maxMs, r.firstMs, r.volumeMin, r.volumeMax, r.isoMean,
-                    r.isoMax, r.confMean, r.confMax, r.jumpMax, r.jumpFrame, r.jumpVertex, r.targetJumpMax, r.dispMax);
+        std::printf("%-6s | %6.3f / %6.3f / %6.3f | %7.2f | %6.2f - %6.2f | %8.4f / %7.4f | %6.2f / %6.2f | %9.3f (%5d, %5d) | %11.3f | %10.2f | %.1f %% of frames, at most %d\n",
+                    r.variant.c_str(), r.meanMs, r.p95Ms, r.maxMs, r.firstMs, r.shape.volumeLow, r.shape.volumeHigh,
+                    r.shape.isometricMean, r.shape.isometricHigh, r.shape.conformalMean, r.shape.conformalHigh, r.jumpMax,
+                    r.jumpFrame, r.jumpVertex, r.targetJumpMax, r.dispMax, 100.0 * r.shape.crossingShare(), r.shape.mostCrossings);
     std::printf("(jump: the largest distance a vertex moves from one frame to the next, target jump the same for the\n"
                 " driven targets, both from frame 2 on because mocopi clips start with a T-pose frame; disp: the\n"
                 " largest distance from the rest pose; all in %% of the bounding-box diagonal. The first frame\n"
-                " includes the factorization.)\n");
+                " includes the factorization, or the weights of LBS. Self-intersections: pairs of triangles that\n"
+                " pass through each other.)\n");
     for (const VariantResult& r : results)
         std::printf("%s: vertex %d jumps the most; its rest position is (%.2f, %.2f, %.2f)\n", r.variant.c_str(),
                     r.jumpVertex, r.jumpRest.X, r.jumpRest.Y, r.jumpRest.Z);

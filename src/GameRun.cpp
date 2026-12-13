@@ -20,6 +20,7 @@
 #include "GameOverlay.h"
 #include "GameScene.h"
 #include "ImageFile.h"
+#include "Metrics.h"
 #include "MocapDriver.h"
 #include "ModelFactory.h"
 #include "OffscreenTarget.h"
@@ -103,6 +104,29 @@ private:
     std::unique_ptr<GameOverlay> m_Overlay;
 };
 
+// How one variant got through the level. Fit and fill are in %.
+struct Result {
+    std::string variant;
+    int walls = 0, passed = 0;
+    double fitMean = 0.0, fitLow = 100.0, fillMean = 0.0, fillLow = 100.0;
+    ShapeSummary shape;  // over every frame while the walls came
+    double solveMs = 0.0;
+};
+
+void printResults(const std::vector<Result>& results) {
+    std::printf("\n%-6s | %-8s | %-15s | %-15s | %-15s | %-18s | %-13s | %-30s | %s\n", "", "passed", "fit mean/lowest",
+                "fill", "volume %", "isometric mean/max", "conformal deg", "self-intersections", "solve ms");
+    for (const Result& r : results) {
+        char passed[24], crossings[40];
+        std::snprintf(passed, sizeof passed, "%d of %d", r.passed, r.walls);
+        std::snprintf(crossings, sizeof crossings, "%.1f %% of frames, at most %d", 100.0 * r.shape.crossingShare(), r.shape.mostCrossings);
+        std::printf("%-6s | %-8s | %6.2f / %6.2f | %6.2f / %6.2f | %6.2f - %6.2f | %8.4f / %7.4f | %5.2f / %5.2f | %-30s | %8.3f\n",
+                    r.variant.c_str(), passed, r.fitMean, r.fitLow, r.fillMean, r.fillLow, r.shape.volumeLow, r.shape.volumeHigh,
+                    r.shape.isometricMean, r.shape.isometricHigh, r.shape.conformalMean, r.shape.conformalHigh, crossings, r.solveMs);
+    }
+    std::printf("(fit and fill at the walls' arrival, the shape and the solve time over all frames while the walls came)\n");
+}
+
 }  // namespace
 
 int runGame(const PlaybackOptions& options) {
@@ -119,7 +143,7 @@ int runGame(const PlaybackOptions& options) {
             std::fprintf(stderr, "Cannot write %s\n", options.csvPath.c_str());
             return 1;
         }
-        csv << "variant,frame,time_s,next_wall";
+        csv << "variant,frame,time_s,next_wall,volume_pct,isometric,conformal_deg,self_intersections";
         for (std::size_t i = 0; i < level.walls.size(); ++i) csv << ",fit_" << i + 1 << ",fill_" << i + 1;
         csv << "\n";
     }
@@ -143,6 +167,7 @@ int runGame(const PlaybackOptions& options) {
 
     const std::string meshPath = ResolveMeshPath(options.mesh);
     bool first = true;
+    std::vector<Result> results;
     for (const std::string& variant : variants) {
         std::unique_ptr<DeformableModel> model;
         try {
@@ -190,7 +215,9 @@ int runGame(const PlaybackOptions& options) {
         std::printf("\n%s: %zu holes made in %.0f ms\n%5s %7s %8s %10s  %-17s %-17s\n", variant.c_str(), game.walls().size(),
                     milliseconds(holesStart), "wall", "hole of", "margin", "arrives at", "fit (worst part)", "fill (worst part)");
 
-        double gameMs = 0.0, gameMaxMs = 0.0, worst = 1.0;
+        Result result;
+        result.variant = variant;
+        double gameMs = 0.0, gameMaxMs = 0.0;
         std::vector<double> frameMs;  // with a film: solving, scoring and drawing
         int frames = 0;
         while (game.phase() == WallGame::Phase::Running) {
@@ -209,12 +236,20 @@ int runGame(const PlaybackOptions& options) {
                 if (frames % options.filmEvery == 0 && !film->save()) return 1;
             }
             ++frames;
+            const ShapeMeasures shape = measureShape(*model);
+            result.shape.add(shape);
+            result.solveMs += model->lastSolveStats().setupMs + model->lastSolveStats().iterateMs;
 
             for (std::size_t i = 0; i < game.walls().size(); ++i) {
                 const WallGame::Wall& wall = game.walls()[i];
                 if (!wall.scored || before[i]) continue;
                 const WallGame::Score& score = wall.score;
-                worst = std::min(worst, static_cast<double>(score.fit));
+                ++result.walls;
+                if (wall.passed) ++result.passed;
+                result.fitMean += 100.0 * score.fit;
+                result.fillMean += 100.0 * score.fill;
+                result.fitLow = std::min(result.fitLow, 100.0 * score.fit);
+                result.fillLow = std::min(result.fillLow, 100.0 * score.fill);
                 auto part = [&](float share, int p) { return share < 1.0f ? game.parts()[static_cast<std::size_t>(p)].joint.c_str() : ""; };
                 std::printf("%5zu %7d %7.1f%% %9.2fs %7.2f%% %-9s %7.2f%% %-9s %s\n", i + 1, wall.spec.frame, wall.spec.margin, wall.arrival,
                             100.0f * score.fit, part(score.fit, score.worst), 100.0f * score.fill, part(score.fill, score.emptiest),
@@ -229,7 +264,9 @@ int runGame(const PlaybackOptions& options) {
             }
             if (csv.is_open()) {
                 csv << variant << ',' << driver.player().frame() << ',' << game.clock() << ',' << game.nextWall() + 1;
-                char cells[48];
+                char cells[96];
+                std::snprintf(cells, sizeof cells, ",%.4f,%.6f,%.4f,%d", shape.volume, shape.isometric, shape.conformal, shape.selfIntersections);
+                csv << cells;
                 for (const WallGame::Wall& wall : game.walls()) {
                     const WallGame::Score score = game.scoreIn(wall);
                     std::snprintf(cells, sizeof cells, ",%.5f,%.5f", score.fit, score.fill);
@@ -238,9 +275,12 @@ int runGame(const PlaybackOptions& options) {
                 csv << "\n";
             }
         }
-        std::printf("%s: passed %d of %zu, average fit %.2f %%, lowest %.2f %%; the game took %.2f ms per frame (at most %.2f)\n",
-                    variant.c_str(), game.passedCount(), game.walls().size(), 100.0f * game.averageFit(), 100.0 * worst,
-                    gameMs / std::max(frames, 1), gameMaxMs);
+        result.fitMean /= std::max(result.walls, 1);
+        result.fillMean /= std::max(result.walls, 1);
+        result.solveMs /= std::max(frames, 1);
+        results.push_back(result);
+        std::printf("%s: passed %d of %d, average fit %.2f %%, lowest %.2f %%; the game took %.2f ms per frame (at most %.2f)\n",
+                    variant.c_str(), result.passed, result.walls, result.fitMean, result.fitLow, gameMs / std::max(frames, 1), gameMaxMs);
         if (film && !frameMs.empty()) {
             for (int i = 0; i < static_cast<int>(2.0f / step); ++i) {  // the result at the end, for two seconds
                 driver.update(step);
@@ -260,6 +300,7 @@ int runGame(const PlaybackOptions& options) {
         game.stop();  // before the model goes
         driver.setActive(false);
     }
+    printResults(results);
     if (csv.is_open()) std::printf("Wrote %s\n", options.csvPath.c_str());
     return 0;
 }
