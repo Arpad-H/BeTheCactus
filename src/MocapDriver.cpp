@@ -379,6 +379,12 @@ void MocapDriver::setGroupPivot(int group, const std::vector<int>& renderIds) {
     bindingChanged(false);
 }
 
+void MocapDriver::setGroupGain(int group, float gain) {
+    if (group < 0 || group >= static_cast<int>(m_Binding.groups.size()) || !(gain >= 0.0f && gain <= 4.0f)) return;
+    m_Binding.groups[group].gain = gain;
+    bindingChanged(false);
+}
+
 int MocapDriver::fromJoint(const BindingGroup& group, int joint) const {
     const Skeleton& skeleton = *source();
     if (!group.from.empty()) {
@@ -523,6 +529,16 @@ void MocapDriver::computeTargets(const Pose& pose) {
             const Eigen::Vector3f shift = s * (m_C * (m_BodyPositions[group.from] - m_RefPositions[group.from]));
             for (const Eigen::Vector3f& v : group.rest)
                 m_Targets[k++] = toVector(group.pivot + shift + turn * (v - group.pivot));
+        } else if (group.mode == GroupMode::Swing) {
+            // turn as the limb turned away from its reference direction n, by 'gain' of the angle
+            const Eigen::Vector3f limb = m_C * (m_BodyPositions[group.joint] - m_BodyPositions[group.from]);
+            const Eigen::Vector3f along = limb.norm() > 1e-6f ? Eigen::Vector3f(limb.normalized()) : group.sideways;
+            Eigen::AngleAxisf swing(Eigen::Quaternionf::FromTwoVectors(group.sideways, along));
+            swing.angle() *= group.gain;
+            const Eigen::Matrix3f turn = swing.toRotationMatrix();
+            const Eigen::Vector3f shift = s * (m_C * (m_BodyPositions[group.from] - m_RefPositions[group.from]));
+            for (const Eigen::Vector3f& v : group.rest)
+                m_Targets[k++] = toVector(group.pivot + shift + turn * (v - group.pivot));
         } else {
             for (const Eigen::Vector3f& v : group.rest) m_Targets[k++] = toVector(v + d);
         }
@@ -664,7 +680,17 @@ void MocapDriver::prepare() {
             m_Handles.push_back(m);
         }
         driven.pivot /= static_cast<float>(driven.rest.size());
-        if (group.mode == GroupMode::Aim) {
+        if (group.mode == GroupMode::Swing) {
+            driven.pivot = m_GroupPivots[g].toEigenVector();
+            driven.from = fromJoint(group, joint);
+            if (!group.from.empty() && findJoint(skeleton, group.from) < 0)
+                m_Warnings.push_back("The " + sourceName + " has no joint '" + group.from + "'; the group of " + group.joint +
+                                     " swings from " + skeleton.names[driven.from] + ".");
+            // n: the limb's direction in the reference pose, where the group is at rest
+            const Eigen::Vector3f limb = m_C * (m_RefPositions[joint] - m_RefPositions[driven.from]);
+            if (limb.norm() > 1e-6f) driven.sideways = limb.normalized();
+            driven.gain = group.gain;
+        } else if (group.mode == GroupMode::Aim) {
             const Eigen::Vector3f centre = driven.pivot;
             driven.pivot = m_GroupPivots[g].toEigenVector();
             driven.from = fromJoint(group, joint);

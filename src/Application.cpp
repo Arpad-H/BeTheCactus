@@ -525,7 +525,7 @@ void Application::drawMocap() {
         const MocapBinding& binding = m_Mocap.binding();
         const std::vector<Vector>& pivots = m_Mocap.groupPivots();
         for (int g = 0; g < static_cast<int>(binding.groups.size()) && g < static_cast<int>(pivots.size()); ++g) {
-            if (binding.groups[g].mode != GroupMode::Aim) continue;
+            if (binding.groups[g].mode != GroupMode::Aim && binding.groups[g].mode != GroupMode::Swing) continue;
             for (int pass = 0; pass < 2; ++pass) {
                 pPointShader->pointSize(pass == 0 ? 18.0f : 12.0f);
                 pPointShader->color(pass == 0 ? Color(1.0f, 1.0f, 1.0f) : groupColor(g));

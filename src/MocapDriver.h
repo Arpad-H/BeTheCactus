@@ -104,8 +104,9 @@ public:
     void removeGroup(int group);
     void setGroupJoint(int group, const std::string& joint);
     void setGroupMode(int group, GroupMode mode);
-    void setGroupFrom(int group, const std::string& joint);                // an aim group's start joint; "" = automatic
-    void setGroupPivot(int group, const std::vector<int>& renderIds);     // the vertices an aim group turns about
+    void setGroupFrom(int group, const std::string& joint);                // an aim or swing group's start joint; "" = automatic
+    void setGroupPivot(int group, const std::vector<int>& renderIds);     // the vertices an aim or swing group turns about
+    void setGroupGain(int group, float gain);                             // a swing group's share of the limb's turn
     // The start joint an aim group uses (resolved against the clip; "" without a clip).
     std::string fromJointName(int group) const;
     void assignVertices(int group, const std::vector<int>& renderIds);  // out of the locked set and other groups
@@ -150,12 +151,13 @@ private:
     struct DrivenGroup {
         int joint = -1;
         GroupMode mode = GroupMode::Rotate;
-        Eigen::Vector3f pivot = Eigen::Vector3f::Zero();  // rotate: the rest centre; aim: the pivot
+        Eigen::Vector3f pivot = Eigen::Vector3f::Zero();  // rotate: the rest centre; aim, swing: the pivot
         std::vector<Eigen::Vector3f> rest;  // rest positions of its vertices
-        // aim only
+        // aim and swing
         int from = -1;                                         // the start joint
         Eigen::Vector3f sideways = Eigen::Vector3f::UnitX();   // n: the limb's neutral direction (mesh axes)
-        Eigen::Matrix3f toSideways = Eigen::Matrix3f::Identity();  // turns the rest direction to n
+        Eigen::Matrix3f toSideways = Eigen::Matrix3f::Identity();  // aim: turns the rest direction to n
+        float gain = 1.0f;                                     // swing: the share of the limb's turn
     };
     int fromJoint(const BindingGroup& group, int joint) const;  // an aim group's start joint in the source
 

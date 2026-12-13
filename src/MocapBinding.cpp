@@ -78,6 +78,7 @@ const char* groupModeName(GroupMode mode) {
     switch (mode) {
         case GroupMode::Move: return "move";
         case GroupMode::Aim: return "aim";
+        case GroupMode::Swing: return "swing";
         default: return "rotate";
     }
 }
@@ -87,6 +88,7 @@ bool parseGroupMode(const std::string& word, GroupMode& mode) {
     if (w == "move") mode = GroupMode::Move;
     else if (w == "rotate") mode = GroupMode::Rotate;
     else if (w == "aim") mode = GroupMode::Aim;
+    else if (w == "swing") mode = GroupMode::Swing;
     else return false;
     return true;
 }
@@ -110,8 +112,9 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
     }
     out << "# ARAP Visualizer motion-capture binding\n"
            "# Vertex ids are solver ids: render vertices at the same position count once.\n"
-           "# group <joint> <move|rotate|aim> <vertex ids>: the vertices follow that joint.\n"
-           "# An aim group may be followed by 'from <joint>' (its start joint) and 'pivot <vertex ids>'.\n"
+           "# group <joint> <move|rotate|aim|swing> <vertex ids>: the vertices follow that joint.\n"
+           "# An aim or swing group may be followed by 'from <joint>' (its start joint) and 'pivot <vertex ids>',\n"
+           "# a swing group by 'gain <share>' (the share of the limb's turn it makes).\n"
         << "version 1\n"
         << "mesh " << mesh << "\n"
         << "vertices " << vertexCount << "\n"
@@ -134,6 +137,7 @@ bool MocapBinding::save(const std::string& utf8Path, std::string& error) const {
             writeIds(out, group.pivot);
             out << "\n";
         }
+        if (group.mode == GroupMode::Swing) out << "gain " << group.gain << "\n";
     }
     out.flush();
     if (!out) {
@@ -170,16 +174,16 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             while (!b.mesh.empty() && std::isspace(static_cast<unsigned char>(b.mesh.back()))) b.mesh.pop_back();
             continue;
         }
-        if ((key == "from" || key == "pivot") && b.groups.empty())
+        if ((key == "from" || key == "pivot" || key == "gain") && b.groups.empty())
             return fail("'" + key + "' belongs to a group: put it after a 'group' line");
         if (key == "locked" || key == "group" || key == "pivot") {
             std::vector<int>* ids = &b.locked;
             if (key == "group") {
                 BindingGroup group;
                 std::string mode;
-                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <move|rotate|aim> <vertex ids>'");
+                if (!(words >> group.joint >> mode)) return fail("expected 'group <joint> <move|rotate|aim|swing> <vertex ids>'");
                 if (!parseGroupMode(mode, group.mode))
-                    return fail("expected 'move', 'rotate' or 'aim' after the joint name, found '" + mode + "'");
+                    return fail("expected 'move', 'rotate', 'aim' or 'swing' after the joint name, found '" + mode + "'");
                 b.groups.push_back(std::move(group));
                 ids = &b.groups.back().vertices;
             } else if (key == "pivot") {
@@ -218,6 +222,10 @@ bool MocapBinding::load(const std::string& utf8Path, std::string& error) {
             b.root = word;
         } else if (key == "from") {
             b.groups.back().from = word;
+        } else if (key == "gain") {
+            float gain = 0.0f;
+            if (!parseFloat(word, gain) || !(gain >= 0.0f && gain <= 4.0f)) return fail("expected a gain from 0 to 4, found '" + word + "'");
+            b.groups.back().gain = gain;
         } else {
             return fail("unknown keyword '" + key + "'");
         }

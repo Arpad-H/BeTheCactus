@@ -21,6 +21,8 @@ enum class GroupMode {
     Rotate,  // moves with the joint and turns with it about the group's centre
     Aim,     // turns about its pivot to follow the direction from its start joint to its joint (for a
              // hand: the whole arm's direction), and moves with the start joint
+    Swing,   // turns about its pivot as the limb (start joint -> joint) turns away from its direction in
+             // the reference pose, by 'gain' of the angle, and moves with the start joint
 };
 
 // Vertices that follow one joint.
@@ -28,9 +30,10 @@ struct BindingGroup {
     std::string joint;                  // joint name in the source skeleton
     GroupMode mode = GroupMode::Rotate;
     std::vector<int> vertices;          // solver vertex ids (ascending after an edit)
-    // used by aim groups:
+    // used by aim and swing groups:
     std::string from;                   // the start joint; empty: two joints up from 'joint' (a hand's upper arm)
     std::vector<int> pivot;             // it turns about the centre of these vertices; empty: about its own centre
+    float gain = 1.0f;                  // swing: the share of the limb's turn that the group makes
 };
 
 // Which vertices follow which joint, which stay locked, and how the motion is mapped onto the mesh.

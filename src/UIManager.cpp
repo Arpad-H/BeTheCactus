@@ -361,7 +361,7 @@ void UIManager::showMocapWindow() {
     ImGui::Text("Locked: %zu vertices", binding.locked.size());
 
     // one row per group: colour, paint target, joint, mode, size, remove
-    static const char *modeNames[] = {"move", "rotate", "aim"};  // GroupMode order
+    static const char *modeNames[] = {"move", "rotate", "aim", "swing"};  // GroupMode order
     int removeGroup = -1;
     for (int g = 0; g < groupCount; ++g) {
         const BindingGroup &group = binding.groups[g];
@@ -390,14 +390,16 @@ void UIManager::showMocapWindow() {
             ImGui::SetTooltip("move: the group moves with the joint.\n"
                               "rotate: it also turns with the joint, about its own centre.\n"
                               "aim: it turns about its pivot to follow the direction from the start joint to the\n"
-                              "joint (for a hand: the whole arm), and moves with the start joint.");
+                              "joint (for a hand: the whole arm), and moves with the start joint.\n"
+                              "swing: it turns about its pivot as that direction turns away from the T-pose, by\n"
+                              "the gain's share of the angle, and moves with the start joint.");
         ImGui::SameLine();
         ImGui::Text("%zu", group.vertices.size());
         ImGui::SameLine();
         if (ImGui::SmallButton("x")) removeGroup = g;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Remove this group; its vertices become free");
 
-        if (group.mode == GroupMode::Aim) {  // start joint and pivot, on one line if they fit
+        if (group.mode == GroupMode::Aim || group.mode == GroupMode::Swing) {  // start joint and pivot, on one line if they fit
             ImGui::Indent(20);
             const std::string resolved = mocap.fromJointName(g);
             const std::string preview =
@@ -435,6 +437,14 @@ void UIManager::showMocapWindow() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Drag one box over the vertices the group turns about, where the limb meets the\n"
                                   "body. Without a pivot the group turns about its own centre.");
+            if (group.mode == GroupMode::Swing) {
+                float gain = group.gain;
+                ImGui::SetNextItemWidth(120);
+                if (ImGui::SliderFloat("gain", &gain, 0.0f, 1.0f, "%.2f")) mocap.setGroupGain(g, gain);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The share of the limb's turn the group makes: 0.5 turns it 45 degrees when the\n"
+                                      "arm goes down from the T-pose. Below 1 it stays clear of the parts next to it.");
+            }
             ImGui::Unindent(20);
         }
         ImGui::PopID();
