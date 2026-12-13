@@ -8,6 +8,7 @@
 #include "imgui_impl_opengl3.h"
 #include "Application.h"
 #include "Bench.h"
+#include "MeshTools.h"
 #include "Metrics.h"
 #include "ModelFactory.h"
 #include "MocopiTools.h"
@@ -242,6 +243,7 @@ int main(int argc, char** argv) {
     EvalOptions evalOptions;
     BenchOptions benchOptions;
     PlaybackOptions playOptions;
+    MeshToolOptions meshOptions;  // --mesh: check, simplify, turn, scale and save a character mesh
     std::string guiClip;  // --bvh: the window opens with the mesh driven by this clip (.bvh, or a recorded stream .mcap)
     // mocopi's live stream: --live listens in the window; --mocopi-record and --mocopi-check run headless
     bool live = false;
@@ -267,6 +269,16 @@ int main(int argc, char** argv) {
             recordOptions.seconds = std::atof(args[++i].c_str());
         } else if (arg == "--wait" && i + 1 < argc) {
             recordOptions.wait = std::atof(args[++i].c_str());
+        } else if (arg == "--mesh" && i + 1 < argc) {
+            meshOptions.input = args[++i];
+        } else if (arg == "--out" && i + 1 < argc) {
+            meshOptions.output = args[++i];
+        } else if (arg == "--decimate" && i + 1 < argc) {
+            meshOptions.vertices = std::max(4, std::atoi(args[++i].c_str()));
+        } else if (arg == "--turn" && i + 1 < argc) {
+            meshOptions.turn = static_cast<float>(std::atof(args[++i].c_str()));
+        } else if (arg == "--height" && i + 1 < argc) {
+            meshOptions.height = static_cast<float>(std::atof(args[++i].c_str()));
         } else if (arg == "--eval") {
             isEvalMode = true;
         } else if (arg == "--bench") {
@@ -341,9 +353,10 @@ int main(int argc, char** argv) {
     }
 
     glfwWindowHint(GLFW_SAMPLES, msaa_samples); // Request 4x MSAA
-    // The evaluation, the benchmark and the playback only need an OpenGL context (the models own GPU
-    // buffers), not a visible window.
-    const bool headless = isEvalMode || isBenchMode || isPlayMode;
+    // The evaluation, the benchmark, the playback and the mesh tool only need an OpenGL context (the
+    // models own GPU buffers), not a visible window.
+    const bool isMeshMode = !meshOptions.input.empty();
+    const bool headless = isEvalMode || isBenchMode || isPlayMode || isMeshMode;
     if (headless) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "ARAP-Visualizer", NULL, NULL);
@@ -363,6 +376,7 @@ int main(int argc, char** argv) {
         if (isEvalMode) runEvaluation(selectedType, evalOptions);
         if (isBenchMode) runBenchmark(benchOptions);
         if (isPlayMode) exitCode = runPlayback(playOptions);
+        if (isMeshMode) exitCode = runMeshTool(meshOptions);
         glfwTerminate();
         return exitCode;
     }

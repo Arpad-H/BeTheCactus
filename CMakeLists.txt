@@ -36,6 +36,7 @@ set(ARAP_SOURCES
     src/EigenARAPModel.cpp
     src/IndexBuffer.cpp
     src/Matrix.cpp
+    src/MeshTools.cpp
     src/Metrics.cpp
     src/MocapBinding.cpp
     src/MocapDriver.cpp
@@ -77,6 +78,7 @@ set(ARAP_HEADERS
     src/EigenARAPModel.h
     src/IndexBuffer.h
     src/Matrix.h
+    src/MeshTools.h
     src/Metrics.h
     src/MocapBinding.h
     src/MocapDriver.h
