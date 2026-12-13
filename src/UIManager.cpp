@@ -73,7 +73,7 @@ void UIManager::scanAssetDirectory() {
 }
 
 void UIManager::showModelSelection() {
-    firstRunLayout(40);
+    firstRunLayout(30);
     ImGui::Begin("Model Selection");
     static int selectedIndex = -1;
 
@@ -139,7 +139,7 @@ void UIManager::showSceneStats() {
 }
 
 void UIManager::showShadingMenu() {
-    firstRunLayout(130);
+    firstRunLayout(111);
     ImGui::Begin("Shading Model");
 
     if (ImGui::ImageButton("noShading", noShadingIconID, {32, 32})) {
@@ -187,7 +187,7 @@ void UIManager::showShadingMenu() {
 }
 
 void UIManager::showVertexMarkingMenu() {
-    firstRunLayout(215);
+    firstRunLayout(188);
     ImGui::Begin("Mark Vertex Actions");
     ImGui::BeginDisabled(application->mocap().active());  // the binding owns the constraints then
 
@@ -358,9 +358,16 @@ void UIManager::showGameWindow() {
 }
 
 void UIManager::showMocapWindow() {
-    ImGui::SetNextWindowPos(ImVec2(10, 325), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(10, 292), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(340, 0), ImGuiCond_FirstUseEver);
     ImGui::Begin("Motion capture");
+    // ImGui fits a new window to its contents in its first frames. The groups of some characters need more
+    // space than there is below it: then it ends at the lower edge and scrolls.
+    if (m_MocapWindowFrames < 5) {
+        ++m_MocapWindowFrames;
+        const float space = ImGui::GetIO().DisplaySize.y - ImGui::GetWindowPos().y - 10.0f;
+        if (space > 150.0f && ImGui::GetWindowHeight() > space) ImGui::SetWindowSize(ImVec2(ImGui::GetWindowWidth(), space));
+    }
     MocapDriver &mocap = application->mocap();
     auto report = [this](const std::string &message, bool isError) {
         m_MocapMessage = message;
