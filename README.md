@@ -36,20 +36,22 @@ Clone into a folder with a short path (at most about 85 characters) that contain
 
 The program finds the `assets/` folder from any working directory: the build records the source tree's `assets/` path, and an `assets/` folder next to the executable also works. To use a different folder, set the `ARAP_ASSET_DIR` environment variable.
 
-## Different ARAP classes
+## The deformers
 
-All variants derive from `DeformableModel`. It merges render vertices that share a position (meshes are split at normal and UV seams) into one solver vertex and keeps the fixed and movable vertex sets, so every variant handles constraints the same way in the GUI and in the evaluation.
+All deformers derive from `DeformableModel`. It merges render vertices that share a position (meshes are split at normal and UV seams) into one solver vertex and keeps the fixed and movable vertex sets, so every deformer handles constraints the same way in the GUI and in the evaluation. Four of them are variants of ARAP:
 
 - `EigenARAPModel` is our ARAP implementation (Eigen and the C++ standard library only).
 - `SRARAPDeformer` implements an ARAP variant with smooth rotations.
 - `AEARAPModel` is ARAP with additional edges between nearby vertices.
 - `ARAPModel` is the reference ARAP implementation using `libigl`.
 
-To drive the mesh from outside every frame (motion capture), `DeformableModel::solveWithTargets()` moves a fixed set of vertices, each to its own target. The factorization is reused as long as the set stays the same.
+`LBSModel` is linear blend skinning (LBS), the baseline to compare ARAP with. The fixed vertices and each group of vertices that moves as one piece are its handles. Every other vertex follows the weighted mean of the handles' rigid motions. The weights are computed from the handles with `libigl` (bounded biharmonic weights, Jacobson et al. 2011, or harmonic ones), so LBS needs no rig and no painted weights either. See [Comparing ARAP with LBS](#comparing-arap-with-lbs).
+
+To drive the mesh from outside every frame (motion capture), `DeformableModel::solveWithTargets()` moves a fixed set of vertices, each to its own target. The ARAP variants keep their factorization as long as the set stays the same, and LBS keeps its weights. LBS also needs to know which vertices form a group.
 
 ## How to use the project
 
-Pick the mesh and the ARAP variant in the "Model Selection" window and the rendering style in the "Shading Model" window.
+Pick the mesh and the deformer (one of the ARAP variants, or LBS) in the "Model Selection" window and the rendering style in the "Shading Model" window.
 
 To deform the mesh:
 
@@ -61,9 +63,9 @@ To deform the mesh:
 
 The "Motion capture" window lets a recorded motion drive the mesh instead of the gizmo (see [Motion capture](#motion-capture)), and the "Wall game" window starts a level of the game built on it (see [Wall game](#wall-game)). Esc closes the program; while a level is on, it ends the level first.
 
-To stay interactive, the libigl variant runs 5 iterations per frame while you drag and keeps refining for a moment after you release the gizmo (until the mesh stops moving). The other variants run a fixed number of iterations per frame (Eigen and AE 1, SR 10) and do not refine afterwards.
+To stay interactive, the libigl variant runs 5 iterations per frame while you drag and keeps refining for a moment after you release the gizmo (until the mesh stops moving). The other variants run a fixed number of iterations per frame (Eigen and AE 1, SR 10) and do not refine afterwards. LBS has no iterations: its pose depends only on where the handles are.
 
-The ARAP variant can also be chosen on the command line: `ARAP-Visualizer eigen` (our implementation), `sr` (smooth rotations), `ae` (additional edges) or `arap` (the libigl reference, which is the default).
+The deformer can also be chosen on the command line: `ARAP-Visualizer eigen` (our implementation), `sr` (smooth rotations), `ae` (additional edges), `arap` (the libigl reference, which is the default) or `lbs` (linear blend skinning).
 
 ## Evaluation mode
 
@@ -91,11 +93,11 @@ For each variant and for 1, 2, 3, 5, 10, 20 and 30 iterations per frame, it prin
 
 For each variant it also prints how many iterations a full convergence takes per frame, and how far its converged poses are from libigl's. SR and AE minimize different energies, so for them this difference is expected.
 
-By default the benchmark runs all four variants on `cactus.obj` for 120 frames, which takes about 30 seconds. Options: mesh file names (in `assets/`) or paths, a variant name to run only that variant (libigl still runs as the reference), and `--frames N`. Large meshes take much longer: `ARAP-Visualizer --bench bunny.obj --frames 30` takes about 25 minutes, mostly for the converged reference poses. To compare thread counts, set the `OMP_NUM_THREADS` environment variable.
+By default the benchmark runs the four ARAP variants on `cactus.obj` for 120 frames, which takes about 30 seconds. Options: mesh file names (in `assets/`) or paths, variant names to run only those (libigl still runs as the reference), and `--frames N`. Large meshes take much longer: `ARAP-Visualizer --bench bunny.obj --frames 30` takes about 25 minutes, mostly for the converged reference poses. To compare thread counts, set the `OMP_NUM_THREADS` environment variable.
 
 ## Motion capture
 
-Motion capture can drive the mesh without a rig. A *binding* gives each driving joint one group of vertices and locks the bottom of the mesh; ARAP deforms everything in between. The motion comes from a clip (a BVH file or a recorded mocopi session) or live from Sony mocopi (see [Live mocopi](#live-mocopi)). So far all clips were recorded with mocopi. Besides the cactus, three characters with their own bindings are ready: a teapot, a bunny and a starfish (see [Characters](#characters)).
+Motion capture can drive the mesh without a rig. A *binding* gives each driving joint one group of vertices and locks the bottom of the mesh; ARAP deforms everything in between (or LBS, see [Comparing ARAP with LBS](#comparing-arap-with-lbs)). The motion comes from a clip (a BVH file or a recorded mocopi session) or live from Sony mocopi (see [Live mocopi](#live-mocopi)). So far all clips were recorded with mocopi. Besides the cactus, three characters with their own bindings are ready: a teapot, a bunny and a starfish (see [Characters](#characters)).
 
 ### In the window
 
@@ -103,11 +105,11 @@ Motion capture can drive the mesh without a rig. A *binding* gives each driving 
 
 - **Drive the mesh** switches between the clip and the gizmo. While the clip drives the mesh, the gizmo, the box selection and the "Mark Vertex Actions" buttons are off. `r` ends it.
 - **Play**/**Pause**, **Loop** and the **Frame** slider control the clip. **Calibrate** makes the pose shown now the reference pose: in that pose the mesh has its rest shape, except for aim groups, which always point along their limb. A newly loaded clip uses its first frame.
-- **Iterations / frame** (default 10): each new frame of the clip gets one solve with this many iterations. While the clip is paused, the solver keeps refining until the mesh stops moving. Each solve starts from the previous pose, so after a jump (the Frame slider, loading a binding) a pose whose targets cross the trunk can settle into another shape, for example with an arm in front of the trunk instead of behind it.
+- **Iterations / frame** (default 10): each new frame of the clip gets one solve with this many iterations. With LBS, which has no iterations, the kind of its **Weights** is here instead (see [Comparing ARAP with LBS](#comparing-arap-with-lbs)). While the clip is paused, the solver keeps refining until the mesh stops moving. Each solve starts from the previous pose, so after a jump (the Frame slider, loading a binding) a pose whose targets cross the trunk can settle into another shape, for example with an arm in front of the trunk instead of behind it.
 - **Mirror** and **Anatomical** set the mapping. With Mirror, the player's left hand moves the arm on the left of the screen, as in a mirror. With Anatomical it moves the mesh's own left arm, which is on the right of the screen. Switching gives each group the matching joint on the other side of the body (an aim group's start joint too), so each arm keeps its vertices.
 - **Ignore body turns** measures the motion in the body's own frame, so the mesh does not swing round when the player turns. **Scale** multiplies the automatic motion scale.
 - **Binding** lists the locked vertices and the groups in their colours, with the tools to paint them (see [Painting a binding](#painting-a-binding)). **Automatic** rebuilds the default binding and **Clear** empties it. **Save** and **Load** write and read a binding file (by default `<mesh>.binding.txt` next to the mesh). The line beside the buttons says where the binding came from (automatic, loaded from, saved to, cleared) and adds "changed, not saved" while it has edits that are not saved; then **Automatic**, **Clear** and **Load** ask before they replace it.
-- **Choosing a mesh** in the model list (which also lists `assets/characters/`) loads its saved binding, `<mesh>.binding.txt` next to it, if there is one. If that file does not fit the mesh, a warning says why and the automatic binding is used. Another ARAP variant of the same mesh keeps the binding, edits included.
+- **Choosing a mesh** in the model list (which also lists `assets/characters/`) loads its saved binding, `<mesh>.binding.txt` next to it, if there is one. If that file does not fit the mesh, a warning says why and the automatic binding is used. Choosing another deformer keeps the binding, edits included, and the motion.
 - **Show skeleton** draws the skeleton of the clip or the live stream beside the mesh, scaled and mapped the way the binding uses it.
 
 ### Painting a binding
@@ -202,17 +204,18 @@ BVH Sender streaming `Sample.BVH` on the same computer (60 Hz display, the defau
 
 ### Headless playback
 
-`ARAP-Visualizer --play clip.bvh` (or a recorded session, `.mcap`) plays the whole clip without a window, one solve per frame, with every variant (or only the one named) on `cactus.obj` (or the mesh named). It prints the setup and one line per variant:
+`ARAP-Visualizer --play clip.bvh` (or a recorded session, `.mcap`) plays the whole clip without a window, one solve per frame, with every deformer (or only those named, for example `eigen lbs`) on `cactus.obj` (or the mesh named). It prints the setup and one line per deformer:
 
-- the solve time per frame: mean, 95th percentile and maximum. The first frame includes the factorization and is printed separately.
+- the solve time per frame: mean, 95th percentile and maximum. The first frame includes the factorization, or the weights of LBS, and is printed separately.
 - the range of the volume, and the isometric and conformal errors (mean and maximum), relative to the rest pose.
 - the largest distance any vertex moves from one frame to the next, the same for the driven targets, and the largest distance from the rest pose. All distances are in % of the bounding-box diagonal.
+- the self-intersections: in how many frames the surface passes through itself, and how many pairs of triangles do at most. Triangles that share a vertex do not count.
 
 A mesh that jumps much more than its targets would show that the solver pops.
 
 Options:
 
-- `--csv file.csv` writes one row per frame and variant: `variant,frame,time_s,solve_ms,refactored,volume_pct,isometric,conformal_deg,max_jump_pct,max_jump_vertex,target_jump_pct,max_disp_pct`.
+- `--csv file.csv` writes one row per frame and variant: `variant,frame,time_s,solve_ms,refactored,volume_pct,isometric,conformal_deg,max_jump_pct,max_jump_vertex,target_jump_pct,max_disp_pct,self_intersections`.
 - `--frames N` plays only the first N frames. `--iters N` sets the iterations per frame (default 10).
 - `--binding file` uses a binding file. Without it, the mesh's saved binding (`<mesh>.binding.txt` next to it) is used if there is one, otherwise the automatic one; the setup says which. `--save-binding file` writes the binding in use, for example the automatic one as a starting point for your own.
 - `--mapping mirror|anatomical`, `--scale X` (a multiplier) and `--follow-turns` set the mapping options.
@@ -222,7 +225,7 @@ Options:
 
 ### Binding files
 
-A binding file is plain text; `#` starts a comment. The vertex ids are solver ids (vertices at the same position count once), so one file works for every ARAP variant of a mesh. It is only accepted for a mesh with the same number of solver vertices.
+A binding file is plain text; `#` starts a comment. The vertex ids are solver ids (vertices at the same position count once), so one file works for every deformer. It is only accepted for a mesh with the same number of solver vertices.
 
 ```
 version 1
@@ -234,6 +237,7 @@ up auto                         # the clip's up axis: auto, +X, -X, +Y, -Y, +Z o
 facing auto                     # the direction the character faces in the reference pose
 scale 1                         # multiplies the automatic motion scale
 root root                       # the joint the motion is measured from
+lbs_weights bounded             # only for LBS: bounded (biharmonic) or harmonic weights
 locked 0 1 2 3 4 5 ...          # vertices that stay in place
 group head rotate 18 21 24 ...  # a joint, its mode (move, rotate, aim or swing) and its vertices
 group l_hand aim 357 359 ...
@@ -300,7 +304,7 @@ A wall is scored at the moment its middle reaches the middle of the character. T
 
 A wall is passed from fit 90 % and fill 50 %, unless the level sets other values.
 
-A hole is the character's own shape in one frame of the level's clip, widened by a margin. While the level gets ready, a hidden copy of the character takes these poses, with the same binding, settings and ARAP variant. So one level works for every character, and no hole asks for an impossible pose. The holes assume a T-pose as the reference pose, as `Sample.BVH` and the live stream bring it. After **Calibrate** in another pose, a live player has to hold the arms differently to fill the same hole.
+A hole is the character's own shape in one frame of the level's clip, widened by a margin. While the level gets ready, a hidden copy of the character takes these poses, with the same binding, settings and deformer. So one level works for every character and every deformer, and no hole asks for an impossible pose. The holes assume a T-pose as the reference pose, as `Sample.BVH` and the live stream bring it. After **Calibrate** in another pose, a live player has to hold the arms differently to fill the same hole.
 
 ### Level files
 
@@ -329,11 +333,34 @@ To choose frames, `--csv` (below) shows how well every pose of a clip fits every
 
 ### Without a window
 
-`ARAP-Visualizer --play path/to/Sample.BVH --game demo characters/teapot.obj eigen` plays a level without a window. It prints the fit and the fill of every wall with the part that was worst, and the game's share of the time per frame. For the demo level this is a self-test: every wall has to pass. Options:
+`ARAP-Visualizer --play path/to/Sample.BVH --game demo characters/teapot.obj eigen` plays a level without a window. It prints the fit and the fill of every wall with the part that was worst, and the game's share of the time per frame. A table at the end puts the deformers side by side: the walls passed, the fit and the fill, and over all frames the volume, the isometric and conformal errors, the self-intersections and the solve time. For the demo level this is a self-test: every wall has to pass. Options:
 
-- `--csv file.csv` writes one row per frame: `variant,frame,time_s,next_wall`, then `fit_k,fill_k` for every wall k, as if that wall arrived now.
+- `--csv file.csv` writes one row per frame: `variant,frame,time_s,next_wall,volume_pct,isometric,conformal_deg,self_intersections`, then `fit_k,fill_k` for every wall k, as if that wall arrived now.
+- `--holes variant` gives the walls the holes of that deformer, whoever plays. Without it, each deformer gets holes of its own shape.
 - `--wall-images folder` writes a picture of each wall at its arrival (`eigen_wall01.png`, ...): the wall dark, the hole light, the pose it was made from white, and the character green inside the hole and red outside.
-- `--film folder` draws the level as the window shows it into numbered pictures (`frame_00001.png`, ...), for figures and videos, and prints how long a frame takes to solve, score and draw. `--film-every N` saves every N-th frame (default 2, which gives 25 pictures per second for a 50 fps clip), and `--film-size 1920x1080` sets the size (default 1280x720).
+- `--film folder` draws the level as the window shows it, with the first deformer named, into numbered pictures (`frame_00001.png`, ...), for figures and videos, and prints how long a frame takes to solve, score and draw. `--film-every N` saves every N-th frame (default 2, which gives 25 pictures per second for a 50 fps clip), and `--film-size 1920x1080` sets the size (default 1280x720).
+
+## Comparing ARAP with LBS
+
+Both deformers get the same input: the same binding and the same motion, and so the same targets for the driven vertices. The driven and the locked vertices are at the same places with both. Only the vertices in between differ.
+
+In the window, choose **LBS** in the Deformer list, also while a clip plays. Without a window, name both deformers, and the table at the end puts them side by side:
+
+```
+ARAP-Visualizer --play path/to/Sample.BVH characters/teapot.obj eigen lbs
+ARAP-Visualizer --play path/to/Sample.BVH characters/teapot.obj eigen lbs --game demo
+```
+
+LBS computes its weights again whenever the groups or the locked vertices change. There are two kinds, and a character's binding file says which one it uses (`lbs_weights`):
+
+- **bounded** biharmonic weights (the default) are smooth at the edges of the groups, but they reach far into the body.
+- **harmonic** weights fall off faster beside a group and have a kink at its edge.
+
+Neither is better for every character. Played with `Sample.BVH`, the bounded weights distort the cactus and the starfish less, the harmonic ones the teapot and the bunny, so these two use harmonic weights. To see the difference, switch **Weights** in the Solver section of the "Motion capture" window while LBS is on.
+
+Every connected part of the mesh needs a driven or a locked vertex. Otherwise there are no weights: the program says so, and the vertices in between stay where they are.
+
+With `Sample.BVH`, ARAP (Eigen, 10 iterations per frame) bends the characters with less distortion. LBS's isometric error is on average 3.2 times ARAP's on the cactus, 3.1 times on the bunny and 1.9 times on the teapot, and the cactus keeps only 70–93 % of its volume with LBS, but 95–99 % with ARAP. The starfish looks almost the same with both, because most of its vertices are driven or locked. LBS is much faster: 0.02–0.04 ms per frame instead of 1.1–2.9. The [plan](docs/mocap-plan.md) has the numbers for every character (step 8).
 
 ## Credits
 3D Models were taken from this repository: https://github.com/brown-cs-224/ARAP-Stencil

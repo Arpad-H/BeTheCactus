@@ -318,8 +318,8 @@ Done on 2026-12-13 (branch `mocap/7-wall-game`), `--eval` and the playback uncha
 Open points:
 - **A real player.** Whether a person gets into the poses in time, and how the margins, the threshold and the times feel, needs the suit (step 9).
 - **Swing turns in 3D** stay as they are. The holes are made with the same turns, so each one can be reached, but a part that turns toward the camera gets small in the silhouette. Whether turns in the screen plane are easier to play is also a question for players.
-- **Threads.** The solver uses all processor cores, and a frame waits for the slowest of them. When other programs need the cores too, frames can be late. Fewer threads may be as fast on meshes this small; this needs measuring on a quiet computer.
-- **For step 8:** the hidden copy uses the character's own deformer, so ARAP and LBS would each get holes of their own shape. The comparison has to settle whether both get their own holes or the same ones.
+- **Threads.** The solver uses all logical processors, and a frame waits for the slowest of them. When other programs need the processor too, frames can be late. Measured on 2026-12-14 on a quiet computer (6 cores, 12 logical processors; three rounds of 1000 frames each): 6 to 8 threads are the fastest, with 2.6–2.8 ms per frame on the teapot and 1.1–1.2 ms on the cactus. All 12 take 2.8–3.2 and 1.3–1.5 ms. So one thread per core would be faster and leave room for other programs. Not changed yet.
+- **For step 8:** the hidden copy uses the character's own deformer, so ARAP and LBS each get holes of their own shape. Settled in step 8: it stays that way.
 
 ### Step 8: study baseline: LBS (M)
 The same character, binding and motion with another deformer, so that the study compares one thing: how the free surface follows the driven parts.
@@ -338,6 +338,41 @@ The same character, binding and motion with another deformer, so that the study 
   5. README and results.
 - Done when: every character runs with ARAP and with LBS from the same binding, and the same level gives the fit, the distortion and the self-intersections for both.
 
+Done on 2026-12-14 (branch `mocap/8-lbs`), `--eval` and the playback of the ARAP variants unchanged:
+- **Code.** `LBSModel` computes the weights and blends the groups' motions. `solveWithTargets()` also takes the size of each group. The window's list is now called Deformer and includes LBS. The self-intersections and the summary over many poses are in `Metrics`, and `--holes` is in `GameRun`.
+- **Checked.** In eight frames of each character, LBS agrees with a separate computation in numpy to 4e-06 units. The number of self-intersections agrees with the script of steps 4 and 6 in all 48 frames compared. In the window, the whole `demo` level runs at 60 fps with LBS for every character, and switching the deformer, the weights or the character and removing groups work while LBS drives the mesh.
+- **Weights.** Neither kind is better for every character (`Sample.BVH`, 3067 frames):
+
+| Character | Isometric error, bounded / harmonic | Conformal error, ° | Volume, % | Used |
+|---|---|---|---|---|
+| cactus | 0.153 / 0.226 | 8.1 / 9.9 | 70–93 / 61–89 | bounded |
+| teapot | 0.102 / 0.089 | 8.5 / 7.4 | 82–107 / 84–107 | harmonic |
+| bunny | 0.045 / 0.043 | 3.7 / 3.2 | 84–100 / 86–101 | harmonic |
+| starfish | 0.026 / 0.032 | 2.0 / 2.3 | 98–101 / 97–100 | bounded |
+
+  With bounded weights the bunny's head collapses when the ears turn, which the mean errors hardly show. So this became a setting of the character, `lbs_weights` in the binding file, and every character gets the better kind.
+- **ARAP against LBS** with the same binding and clip (ARAP: Eigen, 10 iterations per frame; the solve time is the median of three runs on a quiet computer):
+
+| Character | Deformer | Volume, % | Isometric error, mean / max | Conformal error, °, mean / max | Frames with self-intersections / most pairs | Solve, ms |
+|---|---|---|---|---|---|---|
+| cactus | ARAP | 94.6–99.2 | 0.047 / 0.058 | 3.8 / 4.7 | 52 % / 190 | 1.1 |
+| | LBS | 70.1–92.7 | 0.153 / 0.184 | 8.1 / 10.7 | 56 % / 209 | 0.02 |
+| teapot | ARAP | 91.0–100.7 | 0.047 / 0.069 | 3.7 / 5.6 | 21 % / 18 | 2.7 |
+| | LBS | 83.5–106.6 | 0.089 / 0.141 | 7.4 / 12.2 | 23 % / 21 | 0.03 |
+| bunny | ARAP | 99.0–100.5 | 0.014 / 0.018 | 1.1 / 1.5 | 0 | 2.9 |
+| | LBS | 86.4–100.7 | 0.043 / 0.060 | 3.2 / 4.3 | 0 | 0.03 |
+| starfish | ARAP | 94.9–100.0 | 0.023 / 0.032 | 1.5 / 2.2 | 0 | 2.2 |
+| | LBS | 97.8–100.5 | 0.026 / 0.037 | 2.0 / 2.8 | 0 | 0.04 |
+
+  On average, LBS's isometric error is 3.2 times ARAP's on the cactus, 1.9 times on the teapot and 3.1 times on the bunny. The starfish is the exception: 1.1 times, and LBS even keeps its volume better. Only 395 of its 1001 vertices are free, so both look almost the same. Self-intersections are about as frequent with both, because they come from where the arms point.
+- **In the game**, with holes of its own shape for each deformer, every character passes every wall of `demo` and of `contort` with both, always with 100 % fit (`contort` played by the test clip that takes each pose in time). LBS also fills its place completely, because its pose depends only on the targets. ARAP fills 88–100 %, because it can settle in another shape when it comes from another pose. The holes are about as selective with both: of all poses of the clip, 11, 32, 42 and 15 % pass any hole with LBS (cactus, teapot, bunny, starfish), and 15, 31, 36 and 15 % with ARAP.
+- **Holes of the other shape** (`--holes`) shift the score. Every wall is still passed, but in exactly the right pose the cactus gets as little as 92 % fit with ARAP in LBS's holes, where a wall asks for 90 %, and 75 % fill with LBS in ARAP's holes. So each deformer keeps its own holes. Otherwise the score would partly measure the deformer instead of the player.
+- **The binding decides how well LBS does.** The cactus's trunk has no handle between its base and its head. With the trunk locked up to 75 % of the height, LBS keeps 88–96 % of the volume instead of 70–93 %, and its isometric error falls from 0.153 to 0.124. ARAP hardly changes (93–99 %, 0.045). With hand groups as large as the whole arm, LBS's isometric error falls to 0.134, but it loses even more volume (58–93 %), and ARAP's error falls to 0.029.
+
+Open points:
+- **Fair to LBS?** The study shows what each deformer makes of the same few painted groups. With more handles or weights tuned by hand, LBS gets better. For example, smoothed harmonic weights (3w² − 2w³, scaled to a sum of 1) lower the isometric error to 0.119 on the cactus and 0.029 on the bunny, which is still 2 to 2.5 times ARAP's. The study has to say this, or also test a binding with the trunk locked.
+- **Characters for the study.** The cactus, the teapot and the bunny separate the two deformers, the starfish does not.
+
 ### Step 9: logging and pilot (M)
 - The distortion metrics are in `Metrics` since step 3, used by `--eval` and `--play`; the logger reuses them. One CSV per session: frame, time, solve time, iterations, distortion, wall fits, condition, character.
 - Pilot with a few players and check the logs before the questionnaire study. This needs the live suit. Ask early whether the study needs ethics approval.
@@ -350,7 +385,7 @@ The same character, binding and motion with another deformer, so that the study 
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
 - Which joints drive each character. Since step 6, parts between other parts swing at gain 0.5 (teapot, bunny, starfish). For the cactus, the torso could also bend the trunk (a swing group from the root to the head, with its pivot at the base).
 - How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
-- Self-intersections as a study measure (ARAP vs LBS): step 4 counted them outside the app, from exported meshes; for steps 8 and 9 the count could move into `Metrics`.
+- Self-intersections as a study measure (ARAP vs LBS): counted in `Metrics` since step 8. They hardly differ between the two, so they say more about the binding than about the deformer.
 
 ## Working rules
 One branch per step, cut from `main`; one commit per item; a Release rebuild after each item with unchanged `--eval` output; README updated; review after every step before the next one starts. Nothing is pushed without being asked.
