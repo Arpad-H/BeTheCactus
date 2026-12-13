@@ -25,6 +25,7 @@ struct PlaybackOptions {
     std::string objDir = ".";
     // the wall game (GameRun.h)
     std::string level;                    // play this level instead of the plain clip
+    std::string holes;                    // whose holes the walls have: one variant's for all; empty: each its own
     std::string imageDir;                 // a picture of each wall at its arrival, in this folder
     std::string filmDir;                  // the game as it looks in the window: pictures in this folder
     int filmEvery = 2;                    // one picture for every so many frames of the clip

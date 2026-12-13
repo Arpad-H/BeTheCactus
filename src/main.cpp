@@ -236,6 +236,10 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
     std::cout << "========================================\n" << std::endl;
 }
 
+static bool isVariant(const std::string& name) {
+    return name == "sr" || name == "arap" || name == "eigen" || name == "ae" || name == "lbs";
+}
+
 int main(int argc, char** argv) {
     std::string selectedType = "arap";
     std::vector<std::string> variants;  // those named on the command line
@@ -294,6 +298,12 @@ int main(int argc, char** argv) {
             guiClip = args[++i];
         } else if (arg == "--game" && i + 1 < argc) {
             playOptions.level = args[++i];
+        } else if (arg == "--holes" && i + 1 < argc) {
+            playOptions.holes = args[++i];
+            if (!isVariant(playOptions.holes)) {
+                std::cerr << "--holes must be eigen, sr, ae, arap or lbs" << std::endl;
+                return 1;
+            }
         } else if (arg == "--wall-images" && i + 1 < argc) {
             playOptions.imageDir = args[++i];
         } else if (arg == "--film" && i + 1 < argc) {
@@ -344,7 +354,7 @@ int main(int argc, char** argv) {
             playOptions.iterations = evalOptions.iterations;
         } else if (arg == "--repeats" && i + 1 < argc) {
             evalOptions.repeats = std::max(1, std::atoi(args[++i].c_str()));
-        } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae" || arg == "lbs") {
+        } else if (isVariant(arg)) {
             if (std::find(variants.begin(), variants.end(), arg) == variants.end()) variants.push_back(arg);
         } else {
             std::cerr << "Ignoring unknown argument: " << arg << std::endl;

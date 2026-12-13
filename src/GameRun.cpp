@@ -189,7 +189,8 @@ int runGame(const PlaybackOptions& options) {
         }
         driver.setActive(true);
         WallGame game;
-        if (!game.start(level, driver, *model, variant, error)) {
+        const std::string holes = options.holes.empty() ? variant : options.holes;
+        if (!game.start(level, driver, *model, holes, error)) {
             std::fprintf(stderr, "Cannot play %s: %s\n", level.name.c_str(), error.c_str());
             return 1;
         }
@@ -212,8 +213,9 @@ int runGame(const PlaybackOptions& options) {
             }
             game.update(0.0f);
         }
-        std::printf("\n%s: %zu holes made in %.0f ms\n%5s %7s %8s %10s  %-17s %-17s\n", variant.c_str(), game.walls().size(),
-                    milliseconds(holesStart), "wall", "hole of", "margin", "arrives at", "fit (worst part)", "fill (worst part)");
+        std::printf("\n%s: %zu holes made in %.0f ms%s\n%5s %7s %8s %10s  %-17s %-17s\n", variant.c_str(), game.walls().size(),
+                    milliseconds(holesStart), holes == variant ? "" : (", of the shape " + holes + " gives").c_str(), "wall", "hole of",
+                    "margin", "arrives at", "fit (worst part)", "fill (worst part)");
 
         Result result;
         result.variant = variant;
