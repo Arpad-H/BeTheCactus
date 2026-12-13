@@ -231,10 +231,10 @@ The game loop, playable with recorded motion. Walls with a hole move toward the 
 ### Step 7: more characters (M–L)
 Several non-humanoid characters, each with its own binding, in the window and in the game.
 - **Meshes.** Each mesh must be closed, in one piece, Y up and facing +Z. It must also be small enough for real time.
-  - With 10 iterations per frame (`--bench`), Eigen needs 1.0 ms for the cactus (394 vertices), 2.6 ms for the teapot (726) and 35 ms for the bunny (8710). That is about 2.5–4 µs per vertex.
-  - So the limit is about 2000 vertices (5–8 ms). By the same cost, the cow (2903) would take about 10 ms.
+  - With 10 iterations per frame (`--bench`), Eigen needs 1.0 ms for the cactus (394 vertices), 2.6 ms for the teapot (726), 16.6 ms for the cow (2903) and 35 ms for the bunny (8710). That is 2.5–6 µs per vertex, and the cow costs the most per vertex.
+  - So the limit is about 1500 vertices, to stay under 10 ms. The cow and the bunny need simplifying.
 - **Sources:**
-  - in the repository: `teapot.obj` (726 vertices), `cow.obj` (2903) and `bunny.obj` (8710, too dense as it is);
+  - in the repository: `teapot.obj` (726 vertices), `cow.obj` (2903) and `bunny.obj` (8710), the last two simplified first;
   - generated: spheres and capsules blended into one surface with libigl's marching cubes, then simplified. Examples: a starfish, an octopus, a tree, a snake. No license questions, and any vertex count;
   - modelled by you, or downloaded, for example CC0 low-poly packs (each download needs your OK).
 - **Simplifying.** A `--decimate` tool (libigl's qslim, already in the build) brings dense meshes under the limit.
