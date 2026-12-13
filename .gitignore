@@ -25,6 +25,9 @@ compile_commands.json
 # ImGui writes its window layout to the working directory
 imgui.ini
 
+# Motion clips and recorded sessions stay local (Sony's Sample.BVH has no license to pass it on)
+assets/mocap/
+
 # vcpkg's own .gitignore covers its build outputs (buildtrees/, downloads/, packages/, ...)
 
 # OS junk

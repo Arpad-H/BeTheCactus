@@ -1,0 +1,29 @@
+# Wall game level. The format is described in the README ("Wall game").
+#
+# For a player: one wall after the other, whatever the player does. It starts with wide holes and slow
+# walls. From one wall to the next the player has to move: no pose passes the hole after its own.
+version 1
+name Contort: one wall after the other
+clip Sample.BVH        # only for the shapes of the holes
+timing sequence
+pass 90
+fill 50
+
+margin 8               # the settings apply to the walls below them
+approach 6
+pause 1.5
+wall 1250
+wall 2360
+
+margin 6.5
+approach 5
+wall 1510
+wall 2620
+
+margin 5
+approach 4
+pause 1
+wall 1760
+wall 250
+wall 2780
+wall 2010

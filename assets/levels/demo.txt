@@ -1,0 +1,25 @@
+# Wall game level. The format is described in the README ("Wall game").
+#
+# A demo, and the game's self-test: each wall arrives exactly when the clip reaches the frame its hole was
+# made from. With the clip driving the character, every wall has to fit.
+version 1
+name Demo: the clip fits every wall
+clip Sample.BVH
+timing clip
+pass 90        # every part has to be inside the hole with at least 90 % of its area
+fill 50        # ... and has to cover at least 50 % of its place in the hole
+margin 5       # the hole is wider than the character by 5 % of the character's height
+approach 4     # seconds from a wall's appearance until it reaches the character
+
+# Frames of the clip, at least 5 s apart. They were chosen from 300 frames: few other poses of the clip
+# pass their holes, for the cactus, the teapot, the bunny and the starfish alike.
+wall 250
+wall 530
+wall 880
+wall 1250
+wall 1510
+wall 1760
+wall 2010
+wall 2360
+wall 2620
+wall 2880
