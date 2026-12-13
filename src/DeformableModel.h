@@ -7,7 +7,7 @@
 #include "Model.h"
 #include "Vector.h"
 
-// Common base of the ARAP variants.
+// Common base of the deformers: the ARAP variants and linear blend skinning.
 //
 // Render vertices that share a position (assimp splits them at normal/UV seams) are merged into
 // one solver vertex. The solvers work on these merged vertices; the GUI and the evaluation pass
@@ -68,7 +68,10 @@ public:
     // with the same handle list: only the targets change, so the factorization is reused.
     // Locked handles are skipped. Returns false and changes nothing if the sizes differ, an id is
     // out of range or no unlocked handle is left.
-    bool solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets);
+    // 'groupSizes' says which handles move together as one rigid piece: the first groupSizes[0] of the
+    // list, the next groupSizes[1], and so on; empty: all of them. ARAP does not need it, blending does.
+    bool solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets,
+                          const std::vector<int>& groupSizes = {});
 
     // Region drag (the GUI gizmo): every movable vertex follows the same offset from the position
     // it had at beginHandleDrag(); locked vertices stay put.
@@ -101,12 +104,16 @@ protected:
     std::vector<Vector> m_Rest;          // merged rest positions
     std::vector<Vector> m_Cur;           // merged current positions
     std::vector<unsigned int> m_Tris;    // merged triangle indices, 3 per triangle
+    // During solve(), what each merged vertex belongs to: -1 free, 0 the locked vertices, 1, 2, ... the
+    // groups of handles that move as one piece.
+    std::vector<int> m_HandleOf;
     SolveStats m_Stats;
     int m_Iterations = 1;
 
 private:
     void mergeVertices();
-    void solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets);
+    void solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets,
+                          const std::vector<int>& groupSizes = {});
     void syncRawPositions();
     void rebuildConstraintLists();
     void computeRenderNormals();

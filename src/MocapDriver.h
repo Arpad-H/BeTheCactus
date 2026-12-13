@@ -231,6 +231,7 @@ private:
     std::vector<int> m_LockedRaw;
     std::vector<Vector> m_GroupPivots;
     std::vector<int> m_Handles;    // solver ids of all driven vertices, group after group
+    std::vector<int> m_GroupSizes; // how many of them each group has
     std::vector<Vector> m_Targets;
     int m_Root = 0;
     Eigen::Vector3f m_Up = Eigen::Vector3f::UnitY();

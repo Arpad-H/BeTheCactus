@@ -496,7 +496,7 @@ bool MocapDriver::update(float dt) {
     if (poseChanged || m_NeedsSolve) {
         m_NeedsSolve = false;
         computeTargets(m_LiveReady ? m_LivePose : m_Player.pose());
-        m_Model->solveWithTargets(m_Handles, m_Targets);
+        m_Model->solveWithTargets(m_Handles, m_Targets, m_GroupSizes);
         m_SettleLeft = kSettleBudget;
         if (liveFrame) {
             m_LiveSolved = Clock::now();
@@ -515,7 +515,7 @@ bool MocapDriver::update(float dt) {
 
 float MocapDriver::solveStep() {
     const std::vector<Vector> before = m_Model->currentPositions();
-    m_Model->solveWithTargets(m_Handles, m_Targets);
+    m_Model->solveWithTargets(m_Handles, m_Targets, m_GroupSizes);
     const std::vector<Vector>& now = m_Model->currentPositions();
     float largest = 0.0f;
     for (std::size_t i = 0; i < now.size(); ++i) largest = std::max(largest, (now[i] - before[i]).length());
@@ -525,7 +525,7 @@ float MocapDriver::solveStep() {
 bool MocapDriver::applyPose(const Pose& pose) {
     if (!m_Active || !m_Ready || static_cast<int>(pose.positions.size()) != source()->size()) return false;
     computeTargets(pose);
-    return m_Model->solveWithTargets(m_Handles, m_Targets);
+    return m_Model->solveWithTargets(m_Handles, m_Targets, m_GroupSizes);
 }
 
 bool MocapDriver::settleAt(const Pose& pose) {
@@ -543,7 +543,7 @@ bool MocapDriver::settleAt(const Pose& pose) {
             m_BodyRotations[j] = Eigen::Quaternionf(m_RefRotations[j]).slerp(t, Eigen::Quaternionf(rotations[j])).toRotationMatrix();
         }
         computeBodyTargets();
-        m_Model->solveWithTargets(m_Handles, m_Targets);
+        m_Model->solveWithTargets(m_Handles, m_Targets, m_GroupSizes);
     }
     for (int left = kSettleBudget; left > 0; left -= m_Iterations)
         if (solveStep() < kSettleTolerance * m_Diagonal) break;
@@ -623,6 +623,7 @@ void MocapDriver::prepare() {
     m_LockedRaw.clear();
     m_GroupPivots.clear();
     m_Handles.clear();
+    m_GroupSizes.clear();
     m_Targets.clear();
     m_Warnings.clear();
     if (!m_SavedBindingProblem.empty()) m_Warnings.push_back(m_SavedBindingProblem);
@@ -723,6 +724,7 @@ void MocapDriver::prepare() {
             driven.pivot += driven.rest.back();
             m_Handles.push_back(m);
         }
+        m_GroupSizes.push_back(static_cast<int>(driven.rest.size()));
         driven.pivot /= static_cast<float>(driven.rest.size());
         if (group.mode == GroupMode::Swing) {
             driven.pivot = m_GroupPivots[g].toEigenVector();

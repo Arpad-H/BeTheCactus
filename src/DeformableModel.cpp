@@ -180,8 +180,15 @@ void DeformableModel::deformWithARAP(int handleRawIndex, const Vector& target) {
     solveWithHandles({ m_RawToMerged[handleRawIndex] }, { target });
 }
 
-bool DeformableModel::solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets) {
+bool DeformableModel::solveWithTargets(const std::vector<int>& mergedHandles, const std::vector<Vector>& targets,
+                                       const std::vector<int>& groupSizes) {
     if (mergedHandles.size() != targets.size()) return false;
+    std::size_t grouped = 0;
+    for (int size : groupSizes) {
+        if (size < 0) return false;
+        grouped += static_cast<std::size_t>(size);
+    }
+    if (!groupSizes.empty() && grouped != mergedHandles.size()) return false;
     const int n = mergedVertexCount();
     bool anyUnlocked = false;
     for (int m : mergedHandles) {
@@ -190,7 +197,7 @@ bool DeformableModel::solveWithTargets(const std::vector<int>& mergedHandles, co
     }
     if (!anyUnlocked) return false;
     m_SettleLeft = 0;  // the caller drives the pose now: drop a settle phase left from a gizmo drag
-    solveWithHandles(mergedHandles, targets);
+    solveWithHandles(mergedHandles, targets, groupSizes);
     return true;
 }
 
@@ -237,14 +244,24 @@ bool DeformableModel::settleStep() {
     return m_SettleLeft > 0;
 }
 
-void DeformableModel::solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets) {
+void DeformableModel::solveWithHandles(const std::vector<int>& handlesMerged, const std::vector<Vector>& targets,
+                                       const std::vector<int>& groupSizes) {
     if (m_Rest.empty()) return;
     std::vector<uint8_t> isConstrained(m_Locked);
+    m_HandleOf.resize(m_Rest.size());
+    for (std::size_t i = 0; i < m_HandleOf.size(); ++i) m_HandleOf[i] = m_Locked[i] ? 0 : -1;
     bool anyHandle = false;
+    int group = 0;
+    std::size_t groupEnd = 0;  // the first handle after the group
     for (std::size_t k = 0; k < handlesMerged.size(); ++k) {
+        while (k == groupEnd) {  // the next group starts here
+            groupEnd += groupSizes.empty() ? handlesMerged.size() : static_cast<std::size_t>(groupSizes[group]);
+            ++group;
+        }
         const int h = handlesMerged[k];
         if (m_Locked[h]) continue;  // locked vertices never move
         m_Cur[h] = targets[k];
+        m_HandleOf[h] = group;
         isConstrained[h] = 1;
         anyHandle = true;
     }

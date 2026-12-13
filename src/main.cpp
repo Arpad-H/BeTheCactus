@@ -344,7 +344,7 @@ int main(int argc, char** argv) {
             playOptions.iterations = evalOptions.iterations;
         } else if (arg == "--repeats" && i + 1 < argc) {
             evalOptions.repeats = std::max(1, std::atoi(args[++i].c_str()));
-        } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae") {
+        } else if (arg == "sr" || arg == "arap" || arg == "eigen" || arg == "ae" || arg == "lbs") {
             selectedType = arg;
             typeGiven = true;
         } else {

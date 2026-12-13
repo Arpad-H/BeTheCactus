@@ -39,6 +39,7 @@ set(ARAP_SOURCES
     src/GameScene.cpp
     src/ImageFile.cpp
     src/IndexBuffer.cpp
+    src/LBSModel.cpp
     src/Matrix.cpp
     src/MeshTools.cpp
     src/Metrics.cpp
@@ -90,6 +91,7 @@ set(ARAP_HEADERS
     src/GameScene.h
     src/ImageFile.h
     src/IndexBuffer.h
+    src/LBSModel.h
     src/Matrix.h
     src/MeshTools.h
     src/Metrics.h
