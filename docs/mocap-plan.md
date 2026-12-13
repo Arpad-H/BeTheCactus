@@ -340,7 +340,7 @@ The same character, binding and motion with another deformer, so that the study 
 
 Done on 2026-12-14 (branch `mocap/8-lbs`), `--eval` and the playback of the ARAP variants unchanged:
 - **Code.** `LBSModel` computes the weights and blends the groups' motions. `solveWithTargets()` also takes the size of each group. The window's list is now called Deformer and includes LBS. The self-intersections and the summary over many poses are in `Metrics`, and `--holes` is in `GameRun`.
-- **Checked.** In eight frames of each character, LBS agrees with a separate computation in numpy to 4e-06 units. The number of self-intersections agrees with the script of steps 4 and 6 in all 48 frames compared. In the window, the whole `demo` level runs at 60 fps with LBS for every character, and switching the deformer, the weights or the character and removing groups work while LBS drives the mesh.
+- **Checked.** In eight frames of each character, LBS agrees with a separate computation in numpy to 4e-06 units. The number of self-intersections agrees with the script of steps 4 and 6 in all 48 frames compared. In the window, the whole `demo` level runs at 60 fps with LBS for every character, and switching the deformer, the weights or the character and removing groups work while LBS drives the mesh. From a stream sent on the same computer, the teapot passes 8 of 8 walls of `contort` with LBS.
 - **Weights.** Neither kind is better for every character (`Sample.BVH`, 3067 frames):
 
 | Character | Isometric error, bounded / harmonic | Conformal error, ° | Volume, % | Used |
