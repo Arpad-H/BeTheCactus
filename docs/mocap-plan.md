@@ -312,19 +312,30 @@ Done on 2026-12-13 (branch `mocap/7-wall-game`), `--eval` and the playback uncha
 - **Being late.** With the clip running 0.1 s late, the teapot, the bunny and the starfish still pass all of these holes and the cactus 89 %; 0.2 s late it is 97–100 % and 83 %. So a small delay of the live stream costs few walls.
 - `contort` was played by a test clip that takes each pose in time (blended from `Sample.BVH`, not in the repository). The starfish also played it in the window from a stream sent on the same computer: 8 of 8. With the plain clip, 0 to 2 of 8 walls pass, because the clip does not follow the walls.
 - **Frame times** are for 1280×720 without the score display. At 1920×1080 with it, the teapot takes 8.6 ms (p95 11.8). 1 to 3 of the 2500–3000 frames took longer than 16.7 ms, and in runs beside other programs up to 257. They were other frames in every run, so they come from the computer rather than the game.
-- **Frame rate in the window** (1920×1061): 58–60 fps with the teapot, which costs the most. For the other three it could not be measured, because another program used the graphics card: they ran at 15–25 fps, and still passed every wall.
+- **Frame rate in the window** (1920×1061, Eigen, the whole `demo` level on a quiet computer, measured on 2026-12-14): cactus 59.7 fps, teapot 58.8, bunny 57.2 and starfish 57.1. At most 3.2 % of the frames took longer than 20 ms. While another program used the graphics card, they ran at 15–25 fps and still passed every wall.
 - **Reference pose.** The holes are made with the clip's reference pose, a T-pose. The live stream brings its own T-pose, so the holes suit a live player, but after Calibrate in another pose the arms have to be held differently.
 
 Open points:
 - **A real player.** Whether a person gets into the poses in time, and how the margins, the threshold and the times feel, needs the suit (step 9).
 - **Swing turns in 3D** stay as they are. The holes are made with the same turns, so each one can be reached, but a part that turns toward the camera gets small in the silhouette. Whether turns in the screen plane are easier to play is also a question for players.
-- **Frame rate** of the cactus, the bunny and the starfish in the window, on a quiet computer (it stands at the top left: `fps`).
 - **Threads.** The solver uses all processor cores, and a frame waits for the slowest of them. When other programs need the cores too, frames can be late. Fewer threads may be as fast on meshes this small; this needs measuring on a quiet computer.
 - **For step 8:** the hidden copy uses the character's own deformer, so ARAP and LBS would each get holes of their own shape. The comparison has to settle whether both get their own holes or the same ones.
 
 ### Step 8: study baseline: LBS (M)
-- LBS deformer: the same per-joint transforms, blended with weights computed from the painted groups. libigl's harmonic and bounded biharmonic weights (`igl::harmonic`, `igl::bbw`) are both in the build. Same binding and same input, so the comparison is fair.
-- A condition switch that changes only the deformer. `--play` and the game report both.
+The same character, binding and motion with another deformer, so that the study compares one thing: how the free surface follows the driven parts.
+- **Same input.** LBS is one more variant behind `solveWithTargets()` and gets what the ARAP variants get: the targets of the driven vertices. The driver only adds which of them form a group. A group's targets are a rigid image of its rest shape, so its motion (a rotation and a translation) follows from them. The driven and the locked vertices are at the same places in both conditions; only the free ones differ.
+- **Weights.** Bounded biharmonic weights (Jacobson et al. 2011, `igl::bbw`) on the surface, the usual choice when nobody paints weights. The handles are the painted groups and the locked set, so LBS needs no rig either.
+  - Tried on the four characters: 5–45 ms per binding, all weights between 0 and 1, and sums of 1.00–1.02 before they are scaled to 1. They can be computed again after every brush stroke.
+  - Harmonic weights (`igl::harmonic`) take 1–4 ms, but they have a kink at the edge of every group. To be compared, so that the baseline gets the better ones.
+- **Switch.** `lbs` on the command line, an entry in the window's list, and one more row in the reports of `--play` and of the game without a window. Several variants can be named, for example `eigen lbs`.
+- **Measures.** Counting self-intersections moves into `Metrics`: pairs of triangles that share no vertex and pass through each other, as the step 4 script counted them. `--play` reports them, and the game without a window reports volume, distortion and self-intersections over the level next to the fit and the fill.
+- **Holes.** Each deformer gets holes of its own shape. With holes of the other one's shape, a player in exactly the right pose could still touch the wall, because the body between the driven parts differs. The score would then measure the deformer instead of the player. To know how much the shapes differ, the game without a window can also take the holes from another variant (`--holes`).
+- **Items**, one commit each:
+  1. the LBS deformer;
+  2. the switch in the window, and several variants in one run;
+  3. self-intersections in `Metrics` and in both reports;
+  4. `--holes`, and the comparison for every character and level;
+  5. README and results.
 - Done when: every character runs with ARAP and with LBS from the same binding, and the same level gives the fit, the distortion and the self-intersections for both.
 
 ### Step 9: logging and pilot (M)
