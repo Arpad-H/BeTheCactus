@@ -979,6 +979,50 @@ void toSolverOrder(Mesh& mesh) {
     mesh = std::move(ordered);
 }
 
+// Normals for drawing: smooth, but not across an edge where the surface bends by more than 60 degrees. All
+// triangles around a vertex that are joined by smoother edges share one normal. corner(f, k) is the number
+// of the normal at corner k of triangle f. Without normals in the file, the app would draw flat triangles.
+void smoothNormals(const Mesh& mesh, std::vector<Eigen::Vector3d>& normals, Eigen::MatrixXi& corner) {
+    const double kSmooth = std::cos(60.0 * 3.14159265358979 / 180.0);
+    const Eigen::Index faces = mesh.F.rows();
+    std::vector<Eigen::Vector3d> areaNormal(static_cast<std::size_t>(faces));  // twice the area long
+    std::vector<std::vector<int>> facesAt(static_cast<std::size_t>(mesh.V.rows()));
+    for (Eigen::Index f = 0; f < faces; ++f) {
+        const Eigen::Vector3d a = mesh.V.row(mesh.F(f, 0)), b = mesh.V.row(mesh.F(f, 1)), c = mesh.V.row(mesh.F(f, 2));
+        areaNormal[static_cast<std::size_t>(f)] = (b - a).cross(c - a);
+        for (int k = 0; k < 3; ++k) facesAt[static_cast<std::size_t>(mesh.F(f, k))].push_back(static_cast<int>(f));
+    }
+    auto cornerOf = [&](int f, int v) { return mesh.F(f, 0) == v ? 0 : mesh.F(f, 1) == v ? 1 : 2; };
+    corner.resize(faces, 3);
+    normals.clear();
+    for (int v = 0; v < static_cast<int>(facesAt.size()); ++v) {
+        const std::vector<int>& around = facesAt[static_cast<std::size_t>(v)];
+        auto smoothlyJoined = [&](int f, int g) {  // they share an edge at v that is not sharp
+            bool share = false;
+            for (int k = 0; k < 3; ++k)
+                for (int l = 0; l < 3; ++l) share |= mesh.F(f, k) != v && mesh.F(f, k) == mesh.F(g, l);
+            return share && areaNormal[f].normalized().dot(areaNormal[g].normalized()) >= kSmooth;
+        };
+        std::vector<bool> done(around.size(), false);
+        for (std::size_t first = 0; first < around.size(); ++first) {
+            if (done[first]) continue;
+            std::vector<std::size_t> patch = { first };
+            done[first] = true;
+            Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+            for (std::size_t p = 0; p < patch.size(); ++p) {
+                sum += areaNormal[around[patch[p]]];
+                for (std::size_t other = 0; other < around.size(); ++other) {
+                    if (done[other] || !smoothlyJoined(around[patch[p]], around[other])) continue;
+                    done[other] = true;
+                    patch.push_back(other);
+                }
+            }
+            for (std::size_t p : patch) corner(around[p], cornerOf(around[p], v)) = static_cast<int>(normals.size());
+            normals.push_back(sum.norm() > 0.0 ? Eigen::Vector3d(sum.normalized()) : Eigen::Vector3d(Eigen::Vector3d::UnitY()));
+        }
+    }
+}
+
 bool writeObj(const std::string& path, const Mesh& mesh, const std::string& source) {
     std::ofstream out(utf8ToPath(path), std::ios::binary);
     if (!out) return false;
@@ -990,8 +1034,18 @@ bool writeObj(const std::string& path, const Mesh& mesh, const std::string& sour
         std::snprintf(line, sizeof line, "v %.6f %.6f %.6f\n", mesh.V(i, 0), mesh.V(i, 1), mesh.V(i, 2));
         out << line;
     }
-    for (Eigen::Index f = 0; f < mesh.F.rows(); ++f)
-        out << "f " << mesh.F(f, 0) + 1 << ' ' << mesh.F(f, 1) + 1 << ' ' << mesh.F(f, 2) + 1 << '\n';
+    std::vector<Eigen::Vector3d> normals;
+    Eigen::MatrixXi corner;
+    smoothNormals(mesh, normals, corner);
+    for (const Eigen::Vector3d& n : normals) {
+        std::snprintf(line, sizeof line, "vn %.4f %.4f %.4f\n", n.x(), n.y(), n.z());
+        out << line;
+    }
+    for (Eigen::Index f = 0; f < mesh.F.rows(); ++f) {
+        out << 'f';
+        for (int k = 0; k < 3; ++k) out << ' ' << mesh.F(f, k) + 1 << "//" << corner(f, k) + 1;
+        out << '\n';
+    }
     return static_cast<bool>(out);
 }
 

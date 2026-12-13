@@ -7,8 +7,9 @@
 // shape of its triangles (ARAP can spike at thin ones). Optionally remeshes it with even triangles
 // or simplifies it (libigl's qslim), turns it about the vertical axis, scales it to a height and
 // saves it with its vertices in solver order: vertex k of the saved file is solver vertex k, the id
-// that binding files use. The input is a mesh file, or a shape file (.txt) that describes a body as
-// blended spheres and capsules, which is meshed with marching cubes.
+// that binding files use. Its normals are smooth, except at edges sharper than 60 degrees. The input is a
+// mesh file, or a shape file (.txt) that describes a body as blended spheres and capsules, which is meshed
+// with marching cubes.
 struct MeshToolOptions {
     std::string input;    // a mesh, or a shape file (.txt); a path, or a file name in the assets folder
     std::string output;   // save the result here (.obj); empty: only the report
