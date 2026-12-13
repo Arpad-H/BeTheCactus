@@ -1,8 +1,11 @@
 # Motion capture extension: plan
 
-Sony mocopi drives the cactus in real time. The mesh gets no rig and no skin weights: one vertex group is painted per mocopi joint (head → top of the trunk, hands → arm tips), the base is locked, and ARAP deforms everything in between. On top of that come a hole-in-the-wall game and a study that compares ARAP with linear blend skinning (LBS).
+Sony mocopi drives non-humanoid characters in real time, the cactus first. A character gets no rig and no skin weights: one vertex group is painted per mocopi joint (for the cactus: head → top of the trunk, hands → arm tips), the base is locked, and ARAP deforms everything in between. On top of that come a hole-in-the-wall game and a study that compares ARAP with linear blend skinning (LBS). In the game, walls with a cut-out move toward the character, and the player contorts so that the character fits through the hole.
 
-Written on 2026-12-05 from a review of an earlier plan and test harness (made on 2026-11-27 against the original code, commit 4bc2f67). Steps keep that plan's numbers.
+Written on 2026-12-05 from a review of an earlier plan and test harness (made on 2026-11-27 against the original code, commit 4bc2f67). Steps 2–5 keep that plan's numbers. Revised on 2026-12-13, after step 5:
+- more characters get a step of their own;
+- the game and the study are split;
+- everything is tested with recorded motion (`Sample.BVH`, recorded sessions) until the suit is worn again.
 
 ## Starting point
 
@@ -19,23 +22,26 @@ On the cactus (394 vertices) one ARAP iteration takes 0.12 ms (Eigen), about 0.3
 ## Architecture
 
 ```
-BVH file player (3) ──┐
-mocopi UDP (5) ───────┴──► Pose: 27 joints (rotation + position)
-                                │
-Binding file (painted in 4) ────┤  joint → vertex group, reference pose, scale, axes
-                                ▼
-            per-vertex targets (prototype's formula)
-              ┌─────────────────┴──────────────────┐
-              ▼                                    ▼
-   ARAP variant: solveWithTargets()        LBS deformer (6)
-              └─────────────────┬──────────────────┘
-                                ▼
-                 GPU → game: wall + score (6) → CSV log (7)
+BVH clip or recorded session (3, 5) ──┐
+mocopi UDP, live (5) ─────────────────┴──► Pose: 27 joints (rotation + position)
+                                                 │
+Character: mesh + binding file (4, 7) ───────────┤  joint → vertex group, reference pose, scale, axes
+                                                 ▼
+                                   per-joint motion of each group
+                       ┌─────────────────────────┴──────────────────────────┐
+                       ▼                                                    ▼
+          ARAP variant: solveWithTargets()                        LBS deformer (8)
+                       └─────────────────────────┬──────────────────────────┘
+                                                 ▼
+                         deformed character ──► silhouette ──► fit score (6) ──► CSV log (9)
+                                                                   ▲
+                         wall: hole = a pose's silhouette + margin (6)
 ```
 
 - The pose interface comes in step 3, so the live receiver in step 5 plugs in and can be compared frame by frame with the file player.
 - Bindings are stored in a file from step 3 on (the first one generated from the prototype's cactus regions); step 4 adds the painting UI.
 - From step 3 on, all tests use a BVH recorded with mocopi, so joint names and axes are mocopi's from the start.
+- The game only sees the deformed character, so it works the same with a clip, a recorded session or the live suit, for every character and both deformers.
 
 ## Steps
 
@@ -203,22 +209,73 @@ Open points:
 - **The live suit.** It still needs a test: the mocopi app sending to the computer over Wi-Fi, the mesh following, and the latency measured with Record.
 - **Calibration.** With BVH Sender, the definition's T-pose fits the motion. With the suit, check whether it fits the player or whether the player should stand in a T-pose and press Calibrate. Aim groups depend little on the reference pose.
 - **Latency over Wi-Fi.** On one computer the network adds almost nothing: arrival was 0.23 ms (median) behind the sender's UTC clock. Over Wi-Fi, the phone's clock and the computer's differ, so only the spread of the arrival times can be measured.
+- **Postponed on 2026-12-13:** the suit test waits until the suit is worn again. Steps 6–8 use recorded motion; step 9 needs the suit.
 
-### Step 6: game and study baseline (L)
-- Game: a wall with a hole moves toward the cactus, with several hole shapes. Score = share of the cactus inside the hole when the wall passes (first projected vertices; a silhouette mask if that feels wrong).
-- LBS condition: blend the same per-joint transforms with weights computed from the painted groups (`igl::harmonic`; libigl is already linked). Same binding and same input, so the comparison is fair.
-- A condition switch that changes only the deformer.
+### Step 6: wall game with the cactus (L)
+The game loop, playable with recorded motion. Walls with a hole move toward the cactus. When a wall reaches it, the share of the cactus inside the hole is the score.
+- **Holes from poses.** A hole is the character's silhouette in a target pose, widened by a margin.
+  - The pose is a frame of a clip (`Sample.BVH` or a recorded session), solved to convergence with the character's own binding. So every hole fits a pose the player can reach.
+  - The silhouette is the deformed mesh projected along the wall's direction and rasterized, about 256 pixels high. A mask is used rather than the projected vertices, because a long triangle can leave the hole while all three of its corners are inside.
+  - The margin starts at 5 % of the character's height. The hole reaches down to the floor under the locked base.
+  - Holes drawn by hand (a polygon in a file) can come later.
+- **Fit.** When the wall reaches the character, its silhouette is rasterized the same way. The fit is the share of the silhouette inside the hole. Above a threshold (start: 95 %) the wall is passed. The vertices outside the hole are known, for the feedback.
+- **Scene.**
+  - A fixed game camera in front of the character, a floor, and the wall: a slab with the hole cut out. It is drawn as a textured quad whose hole pixels are discarded, with a visible edge, so no polygon triangulation is needed (libigl's Triangle module is not in the build).
+  - The wall comes from behind the character toward the camera, so the player sees the hole around the character. While the wall is far away, an outline of the hole at the character's depth shows the target.
+  - At the pass, the score shows and the parts outside the hole flash red.
+- **Levels.** A text file lists the walls: the hole (clip, frame and margin), the approach time, and the pause before the next wall. A Game window chooses a level, starts and stops it, and shows each wall's fit and the total.
+- **Headless test.** `--game level.txt` together with `--play clip` runs a level without a window and prints each wall's fit. In a self-test level the walls pass exactly at the frames their holes were made from, so every wall must fit. Holes from other frames show how the score falls off with the pose.
+- Done when: a level of at least 5 walls plays in the window with `Sample.BVH` driving the cactus at 60 fps, and the self-test level fits every wall (≥ 99 %).
+- To settle during the step: whether the wall comes from behind or from the front, a perspective or an orthographic game camera, and the margin, threshold and approach time. They are tuned with the clip now, and with players in step 9.
 
-### Step 7: logging and pilot (M)
-- The distortion metrics are in `Metrics` since step 3, used by `--eval` and `--play`; the logger reuses them. One CSV per session: frame, time, solve time, iterations, distortion, score, condition.
-- Pilot with a few players and check the logs before the questionnaire study. Ask early whether the study needs ethics approval.
+### Step 7: more characters (M–L)
+Several non-humanoid characters, each with its own binding, in the window and in the game.
+- **Meshes.** Each mesh must be closed, in one piece, Y up and facing +Z. It must also be small enough for real time.
+  - With 10 iterations per frame (`--bench`), Eigen needs 1.0 ms for the cactus (394 vertices), 2.6 ms for the teapot (726) and 35 ms for the bunny (8710). That is about 2.5–4 µs per vertex.
+  - So the limit is about 2000 vertices (5–8 ms). By the same cost, the cow (2903) would take about 10 ms.
+- **Sources:**
+  - in the repository: `teapot.obj` (726 vertices), `cow.obj` (2903) and `bunny.obj` (8710, too dense as it is);
+  - generated: spheres and capsules blended into one surface with libigl's marching cubes, then simplified. Examples: a starfish, an octopus, a tree, a snake. No license questions, and any vertex count;
+  - modelled by you, or downloaded, for example CC0 low-poly packs (each download needs your OK).
+- **Simplifying.** A `--decimate` tool (libigl's qslim, already in the build) brings dense meshes under the limit.
+- **Choosing a character.** Choosing a mesh loads its saved binding (`<mesh>.binding.txt` next to it) if there is one. Today it always makes the automatic cactus binding.
+- **Binding features for other bodies,** added only when a character needs them:
+  - rotate groups with a pivot: a part turns about the ring where it meets the body, for example a trunk or a neck bending with the torso joints, instead of about its own centre;
+  - legs and the spine as drivers (aim from `l_up_leg` to `l_foot`, the torso joints). The binding allows this already; it needs trying;
+  - optionally, the locked base follows the root sideways and down (stepping aside, crouching), for holes off the centre.
+- **One binding per character,** painted in the window and saved next to the mesh, with a line in the README saying which body part drives what. Examples:
+  - teapot: the spout and the handle follow the arms, the lid the head;
+  - starfish: the five arms follow the head, the hands and the feet;
+  - tree: the branches follow the arms, the crown the head, the trunk the torso.
+- **Checks per character** with `Sample.BVH`:
+  - `--play` for the solve time, distortion and jumps;
+  - self-intersections at sampled frames, with the step 4 script;
+  - front views at a few frames;
+  - a self-test level with holes made for that character.
+- Done when: at least three non-humanoid characters (your choice) play the wall game with `Sample.BVH` within the frame budget, each with a saved binding.
+
+### Step 8: study baseline: LBS (M)
+- LBS deformer: the same per-joint transforms, blended with weights computed from the painted groups. libigl's harmonic and bounded biharmonic weights (`igl::harmonic`, `igl::bbw`) are both in the build. Same binding and same input, so the comparison is fair.
+- A condition switch that changes only the deformer. `--play` and the game report both.
+- Done when: every character runs with ARAP and with LBS from the same binding, and the same level gives the fit, the distortion and the self-intersections for both.
+
+### Step 9: logging and pilot (M)
+- The distortion metrics are in `Metrics` since step 3, used by `--eval` and `--play`; the logger reuses them. One CSV per session: frame, time, solve time, iterations, distortion, wall fits, condition, character.
+- Pilot with a few players and check the logs before the questionnaire study. This needs the live suit. Ask early whether the study needs ethics approval.
 
 ## Decisions for later
+- **Order of steps 6 and 7.** The game first is recommended:
+  - it is the larger unknown, and the main thing still missing;
+  - its holes are made from each character's own silhouette, so characters added in step 7 get walls without extra work.
+
+  The characters first also works, if the game should be designed around them.
+- **Characters** (step 7): which ones, and from which source. The repository's teapot, cow and bunny, generated ones, your own models, or downloads.
+- **Live suit:** postponed on 2026-12-13. Step 5's "the live suit drives the cactus" stays open. Steps 6–8 run on recorded motion; step 9 needs the suit.
 - Test data: step 3 used `Sample.BVH` from the BVH Sender download. Its license is not stated, so it stays out of the repository; our own mocopi recordings can replace it. Since step 5, Record in the Live section saves a session as a `.mcap` that plays like a BVH clip.
 - Which ARAP variants go into the study. After step 3: Eigen gives the same poses as libigl at 2.7× the speed. AE is close to both. SR is 3–4× slower and lags more.
-- Which joints besides head and hands drive the cactus (for example the torso bending the trunk).
+- Which joints drive each character. For the cactus, the torso could also bend the trunk (rotate groups with a pivot, step 7).
 - How the arms follow the player's arms: aim since step 4; crossed arms are still open (see the step 4 open points).
-- Self-intersections as a study measure (ARAP vs LBS): step 4 counted them outside the app, from exported meshes; for step 7 the count could move into `Metrics`.
+- Self-intersections as a study measure (ARAP vs LBS): step 4 counted them outside the app, from exported meshes; for steps 8 and 9 the count could move into `Metrics`.
 
 ## Working rules
 One branch per step, cut from `main`; one commit per item; a Release rebuild after each item with unchanged `--eval` output; README updated; review after every step before the next one starts. Nothing is pushed without being asked.
