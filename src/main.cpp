@@ -275,6 +275,8 @@ int main(int argc, char** argv) {
             meshOptions.output = args[++i];
         } else if (arg == "--decimate" && i + 1 < argc) {
             meshOptions.vertices = std::max(4, std::atoi(args[++i].c_str()));
+        } else if (arg == "--remesh" && i + 1 < argc) {
+            meshOptions.remesh = std::max(8, std::atoi(args[++i].c_str()));
         } else if (arg == "--turn" && i + 1 < argc) {
             meshOptions.turn = static_cast<float>(std::atof(args[++i].c_str()));
         } else if (arg == "--height" && i + 1 < argc) {
