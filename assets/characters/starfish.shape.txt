@@ -1,0 +1,18 @@
+# A starfish: a round centre and five tapered arms in the XY plane, so the front view (+Z) shows the
+# star. One arm points up and two point down; the other two are sideways, 18 degrees above level.
+# assets/characters/starfish.obj is made from it with (in the repository's folder)
+#   ARAP-Visualizer --mesh assets/characters/starfish.shape.txt --remesh 1000 --height 9 --out assets/characters/starfish.obj
+#
+# sphere  <x y z> <radius>
+# capsule <x y z> <radius> <x y z> <radius>   the radius changes evenly from one end to the other
+# smooth  <distance>    parts within this distance of each other blend into one rounded surface
+# stretch <x y z>       scales the finished surface along the axes
+# cell    <size>        grid spacing for meshing (default: 1/150 of the largest side)
+smooth 0.8
+sphere  0 0 0 1.4
+capsule 0 0 0 1.05    0      4.4    0 0.32
+capsule 0 0 0 1.05    4.185  1.360  0 0.32
+capsule 0 0 0 1.05   -4.185  1.360  0 0.32
+capsule 0 0 0 1.05    2.586 -3.560  0 0.32
+capsule 0 0 0 1.05   -2.586 -3.560  0 0.32
+stretch 1 1 0.5
