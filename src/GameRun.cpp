@@ -1,3 +1,5 @@
+#include <GL/glew.h>
+
 #include "GameRun.h"
 
 #include <algorithm>
@@ -12,9 +14,11 @@
 
 #include "AssetPath.h"
 #include "DeformableModel.h"
+#include "GameScene.h"
 #include "ImageFile.h"
 #include "MocapDriver.h"
 #include "ModelFactory.h"
+#include "OffscreenTarget.h"
 #include "WallGame.h"
 
 namespace {
@@ -47,6 +51,33 @@ bool writeWallImage(const std::string& path, const WallGame::Wall& wall, const s
     return writePng(path, width, height, rgb);
 }
 
+// Draws the game as the window does, but into pictures.
+class Film {
+public:
+    Film(const std::string& dir, int width, int height) : m_Dir(dir), m_Width(width), m_Height(height), m_Target(width, height, 4) {}
+
+    bool ready() const { return m_Target.complete(); }
+    void draw(const WallGame& game, DeformableModel& model, const std::string& meshPath) {
+        m_Target.bind();
+        m_Scene.draw(game, model, meshPath, m_Width, m_Height);
+        glFinish();  // so that the time it took includes the GPU's work
+    }
+    bool save() {  // what was drawn last, as the next picture
+        char name[32];
+        std::snprintf(name, sizeof name, "/frame_%05d.png", ++m_Pictures);
+        if (writePng(m_Dir + name, m_Width, m_Height, m_Target.pixels())) return true;
+        std::fprintf(stderr, "Cannot write %s%s\n", m_Dir.c_str(), name);
+        return false;
+    }
+    int pictures() const { return m_Pictures; }
+
+private:
+    std::string m_Dir;
+    int m_Width, m_Height, m_Pictures = 0;
+    OffscreenTarget m_Target;
+    GameScene m_Scene;
+};
+
 }  // namespace
 
 int runGame(const PlaybackOptions& options) {
@@ -72,9 +103,22 @@ int runGame(const PlaybackOptions& options) {
         std::filesystem::create_directories(utf8ToPath(options.imageDir), ignored);
     }
 
+    std::vector<std::string> variants = options.variants;
+    std::unique_ptr<Film> film;
+    if (!options.filmDir.empty()) {
+        std::error_code ignored;
+        std::filesystem::create_directories(utf8ToPath(options.filmDir), ignored);
+        film = std::make_unique<Film>(options.filmDir, options.filmWidth, options.filmHeight);
+        if (!film->ready()) {
+            std::fprintf(stderr, "Cannot draw pictures of %d x %d pixels\n", options.filmWidth, options.filmHeight);
+            return 1;
+        }
+        variants.resize(1);
+    }
+
     const std::string meshPath = ResolveMeshPath(options.mesh);
     bool first = true;
-    for (const std::string& variant : options.variants) {
+    for (const std::string& variant : variants) {
         std::unique_ptr<DeformableModel> model;
         try {
             model = CreateModelQuietly(variant, meshPath);
@@ -116,16 +160,23 @@ int runGame(const PlaybackOptions& options) {
 
         const float step = driver.clip()->frameTime();
         double gameMs = 0.0, gameMaxMs = 0.0, worst = 1.0;
+        std::vector<double> frameMs;  // with a film: solving, scoring and drawing
         int frames = 0;
         while (game.phase() == WallGame::Phase::Running) {
             std::vector<bool> before;
             for (const WallGame::Wall& wall : game.walls()) before.push_back(wall.scored);
+            const Clock::time_point frameStart = Clock::now();
             driver.update(step);
             const Clock::time_point start = Clock::now();
             game.update(step);
             const double ms = milliseconds(start);
             gameMs += ms;
             gameMaxMs = std::max(gameMaxMs, ms);
+            if (film) {
+                film->draw(game, *model, meshPath);
+                frameMs.push_back(milliseconds(frameStart));
+                if (frames % options.filmEvery == 0 && !film->save()) return 1;
+            }
             ++frames;
 
             for (std::size_t i = 0; i < game.walls().size(); ++i) {
@@ -159,6 +210,16 @@ int runGame(const PlaybackOptions& options) {
         std::printf("%s: passed %d of %zu, average fit %.2f %%, lowest %.2f %%; the game took %.2f ms per frame (at most %.2f)\n",
                     variant.c_str(), game.passedCount(), game.walls().size(), 100.0f * game.averageFit(), 100.0 * worst,
                     gameMs / std::max(frames, 1), gameMaxMs);
+        if (film && !frameMs.empty()) {
+            const std::size_t slow = static_cast<std::size_t>(std::count_if(frameMs.begin(), frameMs.end(), [](double ms) { return ms > 1000.0 / 60.0; }));
+            double sum = 0.0;
+            for (double ms : frameMs) sum += ms;
+            std::sort(frameMs.begin(), frameMs.end());
+            std::printf("Film: %d pictures of %d x %d in %s, one for every %.0f ms\n", film->pictures(), options.filmWidth, options.filmHeight,
+                        options.filmDir.c_str(), 1000.0 * step * options.filmEvery);
+            std::printf("A frame took %.1f ms (95 %%: %.1f, at most %.1f) to solve, score and draw; %zu of %zu took longer than at 60 fps\n",
+                        sum / static_cast<double>(frameMs.size()), frameMs[(frameMs.size() - 1) * 95 / 100], frameMs.back(), slow, frameMs.size());
+        }
         game.stop();  // before the model goes
         driver.setActive(false);
     }

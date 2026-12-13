@@ -35,6 +35,7 @@ set(ARAP_SOURCES
     src/DeformableModel.cpp
     src/EigenARAPModel.cpp
     src/GameRun.cpp
+    src/GameScene.cpp
     src/ImageFile.cpp
     src/IndexBuffer.cpp
     src/Matrix.cpp
@@ -48,6 +49,7 @@ set(ARAP_SOURCES
     src/MocopiTools.cpp
     src/Model.cpp
     src/ModelFactory.cpp
+    src/OffscreenTarget.cpp
     src/Playback.cpp
     src/Pose.cpp
     src/RGBImage.cpp
@@ -64,6 +66,7 @@ set(ARAP_SOURCES
     src/main.cpp
     src/Shaders/BaseShader.cpp
     src/Shaders/ConstantShader.cpp
+    src/Shaders/GameShader.cpp
     src/Shaders/PhongShader.cpp
     src/Shaders/PointShader.cpp
 )
@@ -82,6 +85,7 @@ set(ARAP_HEADERS
     src/DeformableModel.h
     src/EigenARAPModel.h
     src/GameRun.h
+    src/GameScene.h
     src/ImageFile.h
     src/IndexBuffer.h
     src/Matrix.h
@@ -95,6 +99,7 @@ set(ARAP_HEADERS
     src/MocopiTools.h
     src/Model.h
     src/ModelFactory.h
+    src/OffscreenTarget.h
     src/Playback.h
     src/Pose.h
     src/RGBImage.h
@@ -111,6 +116,7 @@ set(ARAP_HEADERS
     src/WallLevel.h
     src/Shaders/BaseShader.h
     src/Shaders/ConstantShader.h
+    src/Shaders/GameShader.h
     src/Shaders/PhongShader.h
     src/Shaders/PointShader.h
 )

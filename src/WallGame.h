@@ -81,6 +81,7 @@ public:
 
     Phase phase() const { return m_Phase; }
     bool playing() const { return m_Phase == Phase::Preparing || m_Phase == Phase::Running; }
+    int startCount() const { return m_StartCount; }  // how many levels have started: tells whether it is still the same
     const WallLevel& level() const { return m_Level; }
     const std::vector<Wall>& walls() const { return m_Walls; }
     const Arena& arena() const { return m_Arena; }
@@ -98,6 +99,7 @@ public:
     // The sample points each part covers now.
     const std::vector<std::vector<int>>& silhouette() const { return m_Silhouette; }
     Score scoreIn(const Wall& wall) const;     // the character now in this wall's hole
+    bool wouldPass(const Score& score) const { return 100.0f * score.fit >= m_Level.pass && 100.0f * score.fill >= m_Level.fill; }
     const Score& scoreNow() const { return m_ScoreNow; }  // the character now in the next wall's hole
     int passedCount() const;
     float averageFit() const;  // over the scored walls, 0 to 1
@@ -111,6 +113,7 @@ private:
     bool arrived(const Wall& wall) const;
 
     Phase m_Phase = Phase::Off;
+    int m_StartCount = 0;
     WallLevel m_Level;
     std::vector<Wall> m_Walls;
     Arena m_Arena;

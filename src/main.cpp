@@ -295,6 +295,18 @@ int main(int argc, char** argv) {
             playOptions.level = args[++i];
         } else if (arg == "--wall-images" && i + 1 < argc) {
             playOptions.imageDir = args[++i];
+        } else if (arg == "--film" && i + 1 < argc) {
+            playOptions.filmDir = args[++i];
+        } else if (arg == "--film-every" && i + 1 < argc) {
+            playOptions.filmEvery = std::max(1, std::atoi(args[++i].c_str()));
+        } else if (arg == "--film-size" && i + 1 < argc) {
+            int width = 0, height = 0;
+            if (std::sscanf(args[++i].c_str(), "%dx%d", &width, &height) != 2 || width < 16 || height < 16 || width > 8192 || height > 8192) {
+                std::cerr << "--film-size must look like 1280x720" << std::endl;
+                return 1;
+            }
+            playOptions.filmWidth = width;
+            playOptions.filmHeight = height;
         } else if (arg == "--frames" && i + 1 < argc) {
             const int frames = std::atoi(args[++i].c_str());
             benchOptions.frames = std::max(2, frames);

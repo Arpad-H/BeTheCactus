@@ -26,6 +26,9 @@ struct PlaybackOptions {
     // the wall game (GameRun.h)
     std::string level;                    // play this level instead of the plain clip
     std::string imageDir;                 // a picture of each wall at its arrival, in this folder
+    std::string filmDir;                  // the game as it looks in the window: pictures in this folder
+    int filmEvery = 2;                    // one picture for every so many frames of the clip
+    int filmWidth = 1280, filmHeight = 720;
 };
 
 // The options that concern the driver, for one whose mesh (and clip) is loaded: binding, mapping, scale and

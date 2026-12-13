@@ -99,6 +99,7 @@ bool WallGame::start(const WallLevel& level, MocapDriver& driver, DeformableMode
         m_Driver->player().seek(static_cast<int>(m_Clock / m_Copy->clip()->frameTime()));
     }
     m_Phase = Phase::Preparing;
+    ++m_StartCount;
     return true;
 }
 
@@ -221,6 +222,10 @@ void WallGame::update(float dt) {
         if (++m_HolesMade == static_cast<int>(m_Walls.size())) begin();
         return;
     }
+    if (m_ClipLocked && m_Driver->live()) {  // the live stream took over: the walls come on the clock from here on
+        m_Driver->player().setLoop(m_ClipLoops);
+        m_ClipLocked = false;
+    }
     // with the clip: the clip's time, so that the walls stay with it; at the end of the clip it goes on alone
     if (m_ClipLocked && m_Driver->player().playing()) m_Clock = m_Driver->player().time();
     else m_Clock += dt;
@@ -229,7 +234,7 @@ void WallGame::update(float dt) {
     for (Wall& wall : m_Walls) {
         if (wall.scored || !arrived(wall)) continue;
         wall.score = scoreIn(wall);
-        wall.passed = 100.0f * wall.score.fit >= m_Level.pass && 100.0f * wall.score.fill >= m_Level.fill;
+        wall.passed = wouldPass(wall.score);
         wall.scored = true;
     }
     const int next = nextWall();
