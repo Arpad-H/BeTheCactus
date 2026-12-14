@@ -17,7 +17,7 @@ namespace {
 
 const char* const kKeyColumns = "session,participant,round,kind,study_round,character,deformer,level";
 const char* const kRoundColumns =
-    ",source,binding,calibrated_at,started,seconds,ended,walls,reached,passed,mean_fit_pct,mean_fill_pct,needs_fit_pct,needs_fill_pct,"
+    ",study,source,binding,calibrated_at,started,seconds,ended,walls,reached,passed,mean_fit_pct,mean_fill_pct,needs_fit_pct,needs_fill_pct,"
     "poses,volume_low_pct,volume_high_pct,isometric_mean,isometric_max,conformal_mean_deg,conformal_max_deg,crossing_poses_pct,"
     "most_crossings,solve_mean_ms,solve_max_ms,delay_mean_ms,delay_max_ms,received,lost,display_fps,display_longest_ms";
 const char* const kWallColumns = ",wall,hole_frame,margin_pct,approach_s,arrival_s,fit_pct,worst_part,fill_pct,emptiest_part,passed";
@@ -78,6 +78,13 @@ std::string localTime(const char* format) {
     return text;
 }
 
+// How the name of a participant's session folder ends.
+std::string folderEnding(int participant) {
+    char text[16];
+    std::snprintf(text, sizeof text, "_p%02d", participant);
+    return text;
+}
+
 }  // namespace
 
 void SessionLog::Average::add(double value) {
@@ -91,15 +98,22 @@ std::string SessionLog::defaultFolder() {
     return pathToUtf8(utf8ToPath(assetDir()).parent_path().parent_path() / "sessions");
 }
 
+int SessionLog::sessionsOf(const std::string& utf8Folder, int participant) {
+    int count = 0;
+    std::error_code ec;
+    const std::string ending = folderEnding(participant);
+    for (const auto& entry : std::filesystem::directory_iterator(utf8ToPath(utf8Folder), ec))
+        if (entry.is_directory(ec) && pathToUtf8(entry.path().filename()).ends_with(ending)) ++count;
+    return count;
+}
+
 bool SessionLog::start(const std::string& utf8Folder, int participant, std::string& error) {
     stop();
-    char number[16] = "";
-    if (participant > 0) std::snprintf(number, sizeof number, "_p%02d", participant);
-    const std::string time = localTime("%Y-%m-%d_%H-%M-%S");
+    const std::string time = localTime("%Y-%m-%d_%H-%M-%S"), ending = participant > 0 ? folderEnding(participant) : std::string();
     std::error_code ec;
     std::filesystem::path folder;
     for (int i = 1;; ++i) {  // a second session in the same second gets a number
-        const std::string name = time + (i > 1 ? "-" + std::to_string(i) : std::string()) + number;
+        const std::string name = time + (i > 1 ? "-" + std::to_string(i) : std::string()) + ending;
         folder = std::filesystem::absolute(utf8ToPath(utf8Folder), ec) / name;
         if (!ec && std::filesystem::create_directories(folder, ec) && !ec) {
             m_Session = name;
@@ -189,8 +203,12 @@ void SessionLog::update(const WallGame& game, const MocapDriver& driver, const D
     finishFrame(driver);  // the last pose is on the screen by now
     const WallGame::Phase phase = game.phase();
     if (phase == WallGame::Phase::Off || phase == WallGame::Phase::Preparing) return;
-    if (!m_Running) startRunning(game, driver);  // the last image before this one belongs to the preparations
-    else m_Image.add(1000.0 * dt);
+    // 'dt' is how long the last image took. The image in which the walls begin to come also makes the last hole,
+    // which takes long with some deformers. So neither its time nor the delay of its pose counts.
+    const bool firstImage = !m_Running;
+    if (firstImage) startRunning(game, driver);
+    else if (!m_FirstImage) m_Image.add(1000.0 * dt);
+    m_FirstImage = firstImage;
 
     if (phase == WallGame::Phase::Running && newPose) {
         const ShapeMeasures shape = measureShape(model);
@@ -207,7 +225,7 @@ void SessionLog::update(const WallGame& game, const MocapDriver& driver, const D
         row.count(m_Round.deformer == "lbs" ? 0 : driver.iterationsPerFrame()).number(solveMs, 3);
         m_Waiting = row.str();
         // while the stream sends nothing, the pose of the last frame settles: that is no new frame
-        m_WaitingForDelay = driver.live() && driver.sourceFrame() != m_SourceFrame;
+        m_WaitingForDelay = driver.live() && driver.sourceFrame() != m_SourceFrame && !firstImage;
         m_SourceFrame = driver.sourceFrame();
     }
     bool wallWritten = false;
@@ -253,7 +271,7 @@ void SessionLog::endRound(const WallGame& game, const MocapDriver& driver) {
 
     const std::size_t walls = game.walls().size();
     Row row(m_Key);
-    row.text(m_Source).text(m_Binding).text(m_CalibratedAt).text(m_Started).number(game.clock() - m_StartClock, 2);
+    row.text(m_Round.study).text(m_Source).text(m_Binding).text(m_CalibratedAt).text(m_Started).number(game.clock() - m_StartClock, 2);
     row.text(m_WallsWritten == walls ? "finished" : "stopped");
     row.count(static_cast<long long>(walls)).count(static_cast<long long>(m_WallsWritten)).count(game.passedCount());
     if (m_WallsWritten > 0) {

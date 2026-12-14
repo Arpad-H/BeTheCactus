@@ -53,7 +53,8 @@ struct Study {
 };
 
 // One participant's way through a study. A round that was played to its end is followed by the next one that
-// is still open. Any other round can be chosen instead, for example to repeat one that went wrong.
+// was not played yet (a practice round that was skipped does not come back). Any other round can be chosen
+// instead, for example to repeat one that went wrong.
 class StudyRun {
 public:
     StudyRun(Study study, int participant);
@@ -62,10 +63,11 @@ public:
     int participant() const { return m_Participant; }
     const std::vector<StudyRound>& rounds() const { return m_Rounds; }
     bool played(std::size_t round) const { return m_Played[round]; }
-    // The round that is on, or that comes next; rounds().size() once every round was played.
-    std::size_t current() const { return m_Current; }
-    bool complete() const { return m_Current == m_Rounds.size(); }
-    void choose(std::size_t round) { m_Current = round < m_Rounds.size() ? round : m_Rounds.size(); }
+    bool complete() const;  // every round was played, not counting the practice round
+    // The round that is on or that comes next, and its index; nullptr and rounds().size() after the last one.
+    const StudyRound* current() const { return m_Current < m_Rounds.size() ? &m_Rounds[m_Current] : nullptr; }
+    std::size_t currentIndex() const { return m_Current; }
+    void choose(std::size_t round) { if (round < m_Rounds.size()) m_Current = round; }
     void finishRound();  // the current round was played to its end
 
 private:

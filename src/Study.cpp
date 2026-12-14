@@ -200,13 +200,22 @@ int Study::evenAfter() const {
 StudyRun::StudyRun(Study study, int participant)
     : m_Study(std::move(study)), m_Participant(participant), m_Rounds(m_Study.rounds(participant)), m_Played(m_Rounds.size(), false) {}
 
+bool StudyRun::complete() const {
+    for (std::size_t i = 0; i < m_Rounds.size(); ++i)
+        if (!m_Played[i] && m_Rounds[i].place > 0) return false;
+    return true;
+}
+
 void StudyRun::finishRound() {
-    if (complete()) return;
+    if (m_Current == m_Rounds.size()) return;
     m_Played[m_Current] = true;
-    std::size_t next = m_Current;
-    while (next < m_Rounds.size() && m_Played[next]) ++next;
-    if (next == m_Rounds.size()) next = static_cast<std::size_t>(std::find(m_Played.begin(), m_Played.end(), false) - m_Played.begin());
-    m_Current = next;
+    // the next open round after this one, then those before it
+    const std::size_t count = m_Rounds.size(), played = m_Current;
+    m_Current = count;
+    for (std::size_t i = 1; i < count && m_Current == count; ++i) {
+        const std::size_t round = (played + i) % count;
+        if (!m_Played[round] && m_Rounds[round].place > 0) m_Current = round;
+    }
 }
 
 std::string roundTitle(const StudyRound& round) { return round.place == 0 ? "practice" : "round " + std::to_string(round.place); }

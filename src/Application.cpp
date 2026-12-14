@@ -28,7 +28,8 @@
 
     Models.clear();
     objectPath = string;
-    DeformableModel * pModel = CreateModel(variantName(), string.c_str()).release();
+    // in a study, the console does not tell which deformer it is either
+    DeformableModel * pModel = (m_Study ? CreateModelQuietly(variantName(), string) : CreateModel(variantName(), string.c_str())).release();
     pModel->shader(pPhongShader, false);  // the Application owns (and frees) its shaders
     Models.push_back(pModel);
     m_Mocap.setModel(pModel, string);  // keeps driving the new model if motion capture is on
@@ -240,6 +241,10 @@ void Application::draw() {
         const GLenum gameError = glGetError();
         assert(gameError == 0);
         (void)gameError;
+        return;
+    }
+    if (m_Study) {  // between the rounds: a plain page instead of the normal view
+        uiManager->showHUD(deltaTime);
         return;
     }
     // clear screen
@@ -486,17 +491,74 @@ bool Application::startGame(const std::string& levelPath, std::string& error) {
     round.character = fileStem(objectPath);
     round.deformer = variantName();
     round.level = fileStem(level.path);
+    if (m_Study && m_Study->current()) {
+        round.studyRound = m_Study->current()->place;
+        round.kind = round.studyRound > 0 ? "study" : "practice";
+        round.study = fileStem(m_Study->study().path);
+    }
     m_Log.beginRound(round);
     return true;
 }
 
 void Application::stopGame() {
+    const bool playedToTheEnd = m_Game.phase() != WallGame::Phase::Off && m_Game.nextWall() < 0;
     m_Log.endRound(m_Game, m_Mocap);
     m_Game.stop();
+    if (m_Study && playedToTheEnd) m_Study->finishRound();
+}
+
+bool Application::startStudy(const std::string& studyPath, int participant, std::string& error) {
+    Study study;
+    if (!study.load(studyPath, error)) return false;
+    if (participant < 1) {
+        error = "the participants' numbers start at 1";
+        return false;
+    }
+    if (m_Mocap.bindingEdited()) {
+        error = "the binding of " + fileStem(objectPath) + " has changes that are not saved. Save keeps them, Automatic or Load drops them";
+        return false;
+    }
+    if (!m_Mocap.hasSource() && !m_Mocap.liveListening()) {
+        error = "nothing can move the characters: listen to the live stream or load a clip first";
+        return false;
+    }
+    stopStudy();
+    stopGame();
+    if (!m_Log.start(m_LogFolder, participant, error)) return false;
+    // the same for everyone, whatever was set before
+    m_Mocap.setIterationsPerFrame(study.iterations);
+    showTarget = showMisfit = showPlayer = true;
+    setBindingTool(BindingTool::None);
+    m_Study = std::make_unique<StudyRun>(std::move(study), participant);
+    return true;
+}
+
+void Application::stopStudy() {
+    if (!m_Study) return;
+    stopGame();
+    m_Study.reset();
+    m_Log.stop();
+}
+
+void Application::chooseStudyRound(std::size_t round) {
+    if (m_Study && m_Game.phase() == WallGame::Phase::Off) m_Study->choose(round);
+}
+
+bool Application::startStudyRound(std::string& error) {
+    if (!m_Study || !m_Study->current()) {
+        error = "there is no round left";
+        return false;
+    }
+    const StudyRound& round = *m_Study->current();
+    for (int i = 0; i < static_cast<int>(std::size(kVariantNames)); ++i)
+        if (round.deformer == kVariantNames[i]) arapModel = static_cast<ARAP_Model>(i);
+    loadModel(ResolveMeshPath(round.character));  // a new one in every round, so that nothing is left from the one before
+    m_Mocap.useDefaultBinding();
+    return startGame(resolveLevelPath(round.level), error);
 }
 
 void Application::setLogging(bool on) {
-    if (m_Game.phase() != WallGame::Phase::Off) return;
+    if (m_Game.phase() != WallGame::Phase::Off || m_Study) return;
     m_Logging = on;
     m_Log.stop();  // the next level starts a new session
 }

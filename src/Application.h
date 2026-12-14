@@ -19,6 +19,7 @@
 #include "DeformableModel.h"
 #include "MocapDriver.h"
 #include "SessionLog.h"
+#include "Study.h"
 #include "WallGame.h"
 
 #include "UIManager.h"
@@ -99,6 +100,14 @@ public:
     const std::string& logFolder() const { return m_LogFolder; }
     const SessionLog& log() const { return m_Log; }
 
+    // A study: one participant's rounds, one after the other. Until it is stopped, the window shows only the
+    // game and a plain page between the rounds, without the deformer's name, and everything is logged.
+    bool startStudy(const std::string& studyPath, int participant, std::string& error);
+    void stopStudy();
+    const StudyRun* study() const { return m_Study.get(); }  // nullptr: none
+    void chooseStudyRound(std::size_t round);  // between the rounds: which one comes next
+    bool startStudyRound(std::string& error);  // loads its character with its deformer and starts its level
+
     // Painting the binding: while a tool is on, every box selection edits the binding instead of the
     // gizmo's sets, and motion capture is off. A right click in the scene turns the tool off.
     void setBindingTool(BindingTool tool);
@@ -149,6 +158,7 @@ private:
     SessionLog m_Log;
     bool m_Logging = false;
     std::string m_LogFolder = SessionLog::defaultFolder();
+    std::unique_ptr<StudyRun> m_Study;
     BindingTool m_BindingTool = BindingTool::None;
     int m_PaintGroup = 0;
 

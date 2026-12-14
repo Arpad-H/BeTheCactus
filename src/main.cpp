@@ -253,6 +253,8 @@ int main(int argc, char** argv) {
     std::string liveRecording;          // --record: with --live, record the session to <base>.mcap and <base>.csv
     std::string mocopiCheck;
     MocopiRecordOptions recordOptions;  // also --live's port and address
+    std::string study;                  // --study: the window opens with this study, for --participant
+    int participant = 0;
     std::string studyOrders;            // --study-orders: print who plays what in which order
     int participants = 0;
     const std::vector<std::string> args = utf8Arguments(argc, argv);
@@ -305,6 +307,10 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--log" && i + 1 < argc) {
             playOptions.logFolder = args[++i];
+        } else if (arg == "--study" && i + 1 < argc) {
+            study = args[++i];
+        } else if (arg == "--participant" && i + 1 < argc) {
+            participant = std::atoi(args[++i].c_str());
         } else if (arg == "--study-orders" && i + 1 < argc) {
             studyOrders = args[++i];
         } else if (arg == "--participants" && i + 1 < argc) {
@@ -387,6 +393,10 @@ int main(int argc, char** argv) {
     if (!recordOptions.path.empty()) return runMocopiRecord(recordOptions);
     if (!mocopiCheck.empty()) return runMocopiCheck(mocopiCheck, guiClip);
     if (!studyOrders.empty()) return printStudyOrders(studyOrders, participants);
+    if (!study.empty() && participant < 1) {
+        std::cerr << "--study needs the participant's number: --participant 1, 2, ..." << std::endl;
+        return 1;
+    }
 
     // create window
     if (!glfwInit()) {
@@ -454,8 +464,12 @@ int main(int argc, char** argv) {
             App.setLogFolder(playOptions.logFolder);
             App.setLogging(true);
         }
-        if (!playOptions.level.empty() && !App.startGame(resolveLevelPath(playOptions.level), error))
+        if (!study.empty()) {
+            if (!App.startStudy(resolveStudyPath(study), participant, error))
+                std::cerr << "Cannot start the study " << study << ": " << error << std::endl;
+        } else if (!playOptions.level.empty() && !App.startGame(resolveLevelPath(playOptions.level), error)) {
             std::cerr << "Cannot play the level " << playOptions.level << ": " << error << std::endl;
+        }
     }
 
     while (!glfwWindowShouldClose(window)) {
@@ -498,19 +512,19 @@ int main(int argc, char** argv) {
 void processInput(GLFWwindow *window) {
     // Keys typed into a text field (a clip or binding path) belong to that field.
     const bool typing = ImGui::GetIO().WantTextInput;
-    // Esc ends a running wall game first; pressed again, it closes the window.
+    // Esc ends a running wall game first; pressed again, it closes the window. In a study it only ends the round.
     static bool escapeWasDown = false;
     const bool escapeDown = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
     if (!typing && escapeDown && !escapeWasDown) {
         if (g_App && g_App->game().phase() != WallGame::Phase::Off) g_App->stopGame();
-        else glfwSetWindowShouldClose(window, true);
+        else if (!g_App || !g_App->study()) glfwSetWindowShouldClose(window, true);
     }
     escapeWasDown = escapeDown;
 
     // 'r' resets the model once per key press (not on every frame while the key is held)
     static bool resetKeyWasDown = false;
     const bool resetKeyDown = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
-    if (g_App && !typing && resetKeyDown && !resetKeyWasDown) {
+    if (g_App && !g_App->study() && !typing && resetKeyDown && !resetKeyWasDown) {
         g_App->resetARAPModel();
     }
     resetKeyWasDown = resetKeyDown;

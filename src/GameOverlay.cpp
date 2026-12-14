@@ -20,6 +20,7 @@ namespace {
 const ImU32 kText = IM_COL32(244, 247, 255, 255);
 const ImU32 kQuiet = IM_COL32(176, 186, 214, 255);
 const ImU32 kPanel = IM_COL32(12, 15, 26, 175);
+const ImU32 kPage = IM_COL32(30, 35, 54, 255);
 const ImU32 kTrack = IM_COL32(58, 66, 98, 255);
 const ImU32 kGood = IM_COL32(86, 214, 134, 255);
 const ImU32 kBad = IM_COL32(236, 84, 66, 255);
@@ -81,13 +82,24 @@ float GameOverlay::drawText(ImFont* font, float size, float x, float y, float al
     return width;
 }
 
-void GameOverlay::draw(const WallGame& game, const MocapDriver& driver, float width, float height, bool showPlayer) {
-    if (game.phase() == WallGame::Phase::Off || width <= 0.0f || height <= 0.0f) return;
+void GameOverlay::begin(float width, float height) {
     m_Draw = ImGui::GetBackgroundDrawList();
     m_Width = width;
     m_Height = height;
     m_Unit = std::min(height / 1080.0f, width / 1440.0f);
+}
 
+void GameOverlay::drawPage(const std::string& title, const std::string& text, float width, float height) {
+    if (width <= 0.0f || height <= 0.0f) return;
+    begin(width, height);
+    m_Draw->AddRectFilled(ImVec2(0, 0), ImVec2(width, height), kPage);
+    drawText(m_Bold, 76.0f, 0.5f * width, 0.40f * height, 0.5f, kText, title);
+    drawText(m_Text, 34.0f, 0.5f * width, 0.40f * height + 104.0f * m_Unit, 0.5f, kQuiet, text);
+}
+
+void GameOverlay::draw(const WallGame& game, const MocapDriver& driver, float width, float height, bool showPlayer) {
+    if (game.phase() == WallGame::Phase::Off || width <= 0.0f || height <= 0.0f) return;
+    begin(width, height);
     drawWalls(game);
     if (showPlayer) drawPlayer(driver);
     const std::string count = std::to_string(game.walls().size());

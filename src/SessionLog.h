@@ -30,6 +30,7 @@ public:
         std::string level;          // the level's file name without its ending
         std::string kind = "free";  // "study", "practice", or "free": a game outside of a study
         int studyRound = 0;         // its place in the participant's order, from 1; 0: none
+        std::string study;          // the study file's name without its ending
     };
 
     ~SessionLog() { stop(); }
@@ -43,12 +44,14 @@ public:
 
     // Call beginRound() when a level was started, update() once per frame after the game's update(), and
     // endRound() before the level is stopped. A level that is stopped before its walls come leaves no row.
-    // 'dt' is the time since the last image, 'newPose' whether the driver's update() moved the character.
+    // 'dt' is the time since the last image (0 without a window), 'newPose' whether the driver's update()
+    // moved the character.
     void beginRound(const Round& round);
     void update(const WallGame& game, const MocapDriver& driver, const DeformableModel& model, float dt, bool newPose);
     void endRound(const WallGame& game, const MocapDriver& driver);
 
     static std::string defaultFolder();  // "sessions" next to the assets folder
+    static int sessionsOf(const std::string& utf8Folder, int participant);  // how many this participant has there
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -74,6 +77,7 @@ private:
     Round m_Round;
     bool m_Open = false;       // between beginRound() and its end
     bool m_Running = false;    // its walls come
+    bool m_FirstImage = false; // the last update() was the one in which they began to come
     int m_Number = 0;          // counts the rounds whose walls came
     std::string m_Key;         // the columns every row begins with
     std::string m_Source, m_Binding, m_CalibratedAt, m_Started;

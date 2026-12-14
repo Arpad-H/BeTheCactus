@@ -249,6 +249,11 @@ void MocapDriver::useSavedOrAutoBinding() {
     makeAutomaticBinding();
 }
 
+void MocapDriver::useDefaultBinding() {
+    m_Binding = MocapBinding();  // the automatic binding takes its settings from the one before
+    useSavedOrAutoBinding();
+}
+
 void MocapDriver::useAutoBinding() {
     m_SavedBindingProblem.clear();
     makeAutomaticBinding();

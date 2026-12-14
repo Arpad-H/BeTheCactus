@@ -10,6 +10,7 @@
 
 #include "Application.h"
 #include "GameOverlay.h"
+#include "Study.h"
 #include "WallLevel.h"
 class Application;
 class UIManager {
@@ -36,6 +37,10 @@ public:
     void showLiveSection();  // part of the motion capture window: mocopi's live stream
 
     void showGameWindow();  // the wall game: choose, start and stop a level, and its results
+
+    void showStudySection();  // part of it: choose a study and a participant, and begin
+
+    void showStudy();  // while a study is on: the game or the page between the rounds, and the experimenter's window
 
     void showHUD(float dtime);
 
@@ -76,7 +81,22 @@ protected:
     std::vector<LevelFile> m_Levels;       // the files in assets/levels/
     int m_Level = 0;
     std::string m_GameError;               // why the last level could not start
-    float m_LastWidth = 0.0f;              // of the main window, when the Game window was drawn last
+    struct StudyFile {
+        std::string path;
+        Study study;
+        int evenAfter = 0;
+        std::string error;                 // why it cannot be read; empty if it can
+    };
+    std::vector<StudyFile> m_Studies;      // the files in assets/studies/
+    int m_Study = 0;
+    int m_Participant = 1;
+    int m_ParticipantSessions = -1;        // how many m_Participant has in the log folder; -1: look again
+    std::string m_StudyError;              // why the last study or round could not start
+    bool m_AskEndStudy = false;            // "End study" was clicked while rounds were left
+    void scanStudies();
+    void placeAtRightEdge(float &lastWidth);  // the next window: the game's or the study's
+    float m_GameWindowWidth = 0.0f;        // of the main window, when the game's window was drawn last
+    float m_StudyWindowWidth = 0.0f;       // the same for the study's window
     void scanLevels();
     void selectLevel(const std::string &path);  // in the list, if it is there
     void playLevel(const std::string &path);

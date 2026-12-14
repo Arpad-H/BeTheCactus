@@ -244,7 +244,7 @@ int runGame(const PlaybackOptions& options) {
             const double ms = milliseconds(start);
             gameMs += ms;
             gameMaxMs = std::max(gameMaxMs, ms);
-            log.update(game, driver, *model, step, newPose);
+            log.update(game, driver, *model, 0.0f, newPose);  // there are no images to measure
             if (film) {
                 film->draw(game, *model, driver, step);
                 frameMs.push_back(milliseconds(frameStart));

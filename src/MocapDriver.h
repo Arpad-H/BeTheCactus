@@ -88,6 +88,9 @@ public:
     void setModel(DeformableModel* model, const std::string& meshPath);
     const MocapBinding& binding() const { return m_Binding; }
     void useAutoBinding();  // keeps the mapping and the other settings, except the LBS weights
+    // The binding saved next to the mesh, otherwise the automatic one with the standard settings. Changes
+    // that were not saved are lost.
+    void useDefaultBinding();
     // Where the binding came from: "automatic", "loaded from <file>", "saved to <file>" or "cleared".
     const std::string& bindingOrigin() const { return m_BindingOrigin; }
     // Keeps the current binding on failure (unreadable file, made for another mesh, bad ids).

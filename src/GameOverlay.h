@@ -17,8 +17,11 @@ public:
 
     // Call between ImGui::NewFrame() and ImGui::Render(). Draws behind the ImGui windows.
     void draw(const WallGame& game, const MocapDriver& driver, float width, float height, bool showPlayer);
+    // A plain page over the whole picture, for the time between the rounds of a study.
+    void drawPage(const std::string& title, const std::string& text, float width, float height);
 
 private:
+    void begin(float width, float height);
     void drawWalls(const WallGame& game) const;
     void drawNextFit(const WallGame& game) const;
     void drawResult(const WallGame& game) const;

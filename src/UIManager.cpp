@@ -34,6 +34,7 @@ UIManager::UIManager() {
 
     scanAssetDirectory();
     scanLevels();
+    scanStudies();
 }
 
 UIManager::~UIManager() {
@@ -219,6 +220,10 @@ void UIManager::showHUD(float dtime) {
         time = 0;
         ticks = 0;
     }
+    if (application->study()) {
+        showStudy();
+        return;
+    }
     showSceneStats();
     if (application->game().phase() != WallGame::Phase::Off) {  // the game's own picture: nothing to edit
         const ImVec2 size = ImGui::GetIO().DisplaySize;
@@ -261,16 +266,20 @@ void UIManager::playLevel(const std::string &path) {
     if (!application->startGame(path, m_GameError) && m_GameError.empty()) m_GameError = "unknown problem";
 }
 
+// It goes back there when the main window's width has changed since it was drawn last ('lastWidth'), so that it
+// does not end up in front of the character or outside.
+void UIManager::placeAtRightEdge(float &lastWidth) {
+    const float width = ImGui::GetIO().DisplaySize.x;  // 0 while minimized
+    const bool resized = width > 0.0f && lastWidth > 0.0f && width != lastWidth;
+    if (width > 0.0f) lastWidth = width;
+    ImGui::SetNextWindowPos(ImVec2(width - 10, 10), resized ? ImGuiCond_Always : ImGuiCond_FirstUseEver, ImVec2(1, 0));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(300, 0), ImVec2(300, FLT_MAX));
+}
+
 void UIManager::showGameWindow() {
     const WallGame &game = application->game();
     const bool on = game.phase() != WallGame::Phase::Off;
-    // at the right edge; it goes back there when the main window's width changes, so that it does not end
-    // up in front of the character
-    const float width = ImGui::GetIO().DisplaySize.x;  // 0 while minimized
-    const bool resized = width > 0.0f && m_LastWidth > 0.0f && width != m_LastWidth;
-    if (width > 0.0f) m_LastWidth = width;
-    ImGui::SetNextWindowPos(ImVec2(width - 10, 10), resized ? ImGuiCond_Always : ImGuiCond_FirstUseEver, ImVec2(1, 0));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(300, 0), ImVec2(300, FLT_MAX));
+    placeAtRightEdge(m_GameWindowWidth);
     ImGui::Begin("Wall game", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
 
     if (!on) {
@@ -370,6 +379,177 @@ void UIManager::showGameWindow() {
     if (!m_GameError.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
         ImGui::TextWrapped("Cannot play: %s", m_GameError.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (!on) showStudySection();
+    ImGui::End();
+}
+
+void UIManager::scanStudies() {
+    const std::string chosen = m_Study < static_cast<int>(m_Studies.size()) ? m_Studies[m_Study].path : std::string();
+    m_Studies.clear();
+    m_Study = 0;
+    for (const std::string &path: studyFiles()) {
+        StudyFile file;
+        file.path = path;
+        if (file.study.load(path, file.error)) file.evenAfter = file.study.evenAfter();
+        if (path == chosen) m_Study = static_cast<int>(m_Studies.size());
+        m_Studies.push_back(std::move(file));
+    }
+}
+
+void UIManager::showStudySection() {
+    if (m_Studies.empty()) return;
+    ImGui::SeparatorText("Study");
+    auto label = [](const StudyFile &file) {
+        return file.error.empty() ? file.study.name : pathToUtf8(utf8ToPath(file.path).filename()) + " (cannot be read)";
+    };
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##study", label(m_Studies[m_Study]).c_str())) {
+        if (ImGui::IsWindowAppearing()) scanStudies();  // files may have changed
+        for (int i = 0; i < static_cast<int>(m_Studies.size()); ++i) {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(label(m_Studies[i]).c_str(), i == m_Study)) {
+                m_Study = i;
+                m_StudyError.clear();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (m_Studies.empty()) return;  // the last file has just gone
+    const StudyFile &file = m_Studies[m_Study];
+    const ImVec4 red(1.0f, 0.35f, 0.35f, 1.0f);
+    if (file.error.empty()) {
+        ImGui::TextWrapped("%zu rounds for everyone%s. The order is even after every %d participants.",
+                           file.study.characters.size() * file.study.deformers.size(),
+                           file.study.practiceCharacter.empty() ? "" : " after a practice round", file.evenAfter);
+    } else {
+        ImGui::PushStyleColor(ImGuiCol_Text, red);
+        ImGui::TextWrapped("%s", file.error.c_str());
+        ImGui::PopStyleColor();
+    }
+    ImGui::SetNextItemWidth(110);
+    if (ImGui::InputInt("Participant", &m_Participant)) m_ParticipantSessions = -1;
+    m_Participant = std::clamp(m_Participant, 1, 9999);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The number decides the order of the rounds. The log holds only the number, no name.");
+    if (m_ParticipantSessions < 0) m_ParticipantSessions = SessionLog::sessionsOf(application->logFolder(), m_Participant);
+    if (m_ParticipantSessions > 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.8f, 0.2f, 1.0f));
+        ImGui::TextWrapped("Participant %d already has %d %s.", m_Participant, m_ParticipantSessions, m_ParticipantSessions == 1 ? "session" : "sessions");
+        ImGui::PopStyleColor();
+    }
+    ImGui::BeginDisabled(!file.error.empty());
+    if (ImGui::Button("Begin##study", ImVec2(80, 0))) {
+        m_StudyError.clear();
+        m_AskEndStudy = false;
+        application->startStudy(std::string(file.path), m_Participant, m_StudyError);
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Shows only the game and a plain page between the rounds, until the study is ended.\n"
+                          "Every round is written into tables (.csv) in a new folder in\n%s",
+                          application->logFolder().c_str());
+    if (!m_StudyError.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, red);
+        ImGui::TextWrapped("Cannot begin: %s", m_StudyError.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+void UIManager::showStudy() {
+    const StudyRun &run = *application->study();
+    const WallGame &game = application->game();
+    MocapDriver &mocap = application->mocap();
+    const bool on = game.phase() != WallGame::Phase::Off;
+    const std::size_t counted = run.study().characters.size() * run.study().deformers.size();  // without the practice round
+    auto title = [&](const StudyRound &round) {
+        return round.place == 0 ? std::string("Practice round") : "Round " + std::to_string(round.place) + " of " + std::to_string(counted);
+    };
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    if (on) m_GameOverlay.draw(game, mocap, size.x, size.y, application->showPlayer);
+    else if (run.current()) m_GameOverlay.drawPage(title(*run.current()), "comes next", size.x, size.y);
+    else m_GameOverlay.drawPage("Thank you!", "That was the last round", size.x, size.y);
+    ImGui::SetNextFrameWantCaptureMouse(true);  // nothing in the scene can be selected or turned meanwhile
+
+    // The experimenter's window. The participant sees it too, so it does not name the study or the deformer.
+    placeAtRightEdge(m_StudyWindowWidth);
+    ImGui::Begin(("Participant " + std::to_string(run.participant()) + "###study").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    const ImVec4 yellow(1.0f, 0.8f, 0.2f, 1.0f), red(1.0f, 0.35f, 0.35f, 1.0f);
+    bool moving = true;  // something moves the character
+    if (mocap.liveListening()) {
+        const MocopiReceiver::Stats stats = mocap.receiver()->stats();
+        moving = mocap.live() && stats.secondsSinceData < 0.5f;
+        if (moving) ImGui::TextDisabled("Live: %.0f frames/s", stats.framesPerSecond);
+        else if (mocap.live()) ImGui::TextColored(yellow, "Live: no data for %.0f s", stats.secondsSinceData);
+        else ImGui::TextColored(yellow, "Live: waiting for the skeleton");
+    } else {
+        ImGui::TextDisabled("Clip: %s", pathToUtf8(utf8ToPath(mocap.clipPath()).filename()).c_str());
+    }
+    if (on) {
+        if (run.current()) ImGui::Text("%s", title(*run.current()).c_str());
+        if (ImGui::Button(game.playing() ? "Stop (Esc)" : "Continue (Esc)", ImVec2(120, 0))) application->stopGame();
+    } else {
+        if (mocap.live()) {
+            if (ImGui::Button("Calibrate", ImVec2(120, 0))) mocap.calibrate();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Use the pose shown now as the reference pose: in that pose the character has its rest shape.\n"
+                                  "Until then the skeleton's own pose (a T-pose) is the reference.");
+            ImGui::SameLine();
+            ImGui::TextDisabled(mocap.referenceFrame() >= 0 ? "calibrated" : "not calibrated");
+        }
+        std::size_t chosen = run.currentIndex();
+        for (std::size_t i = 0; i < run.rounds().size(); ++i) {
+            const StudyRound &round = run.rounds()[i];
+            const std::string name = (round.place == 0 ? std::string("Practice") : "Round " + std::to_string(round.place)) + ": " +
+                                     fileStem(round.character) + (run.study().levels.size() > 1 ? ", " + fileStem(round.level) : std::string());
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::Selectable(name.c_str(), i == run.currentIndex())) chosen = i;
+            if (run.played(i)) {
+                ImGui::SameLine(220);
+                ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "played");
+            }
+            ImGui::PopID();
+        }
+        if (chosen != run.currentIndex()) application->chooseStudyRound(chosen);
+        if (run.current()) {
+            ImGui::BeginDisabled(!moving);
+            if (ImGui::Button(("Start " + roundTitle(*run.current()) + "###start").c_str(), ImVec2(120, 0))) {
+                m_StudyError.clear();
+                m_AskEndStudy = false;
+                application->startStudyRound(m_StudyError);
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+        }
+        bool end = false;
+        if (ImGui::Button("End study", ImVec2(100, 0))) {
+            if (run.complete()) end = true;
+            else m_AskEndStudy = !m_AskEndStudy;
+        }
+        if (m_AskEndStudy) {
+            ImGui::TextWrapped("Not every round was played. The log keeps those that were.");
+            if (ImGui::Button("End it anyway")) end = true;
+            ImGui::SameLine();
+            if (ImGui::Button("Go on")) m_AskEndStudy = false;
+        }
+        if (end) {
+            m_Participant = std::min(run.participant() + (run.complete() ? 1 : 0), 9999);  // most likely the next one
+            m_ParticipantSessions = -1;
+            m_StudyError.clear();
+            m_AskEndStudy = false;
+            application->stopStudy();  // 'run' is gone now
+            ImGui::End();
+            return;
+        }
+    }
+    const SessionLog &log = application->log();
+    if (log.failed()) ImGui::TextColored(red, "The log cannot be written");
+    else ImGui::TextDisabled("Log: %s", pathToUtf8(utf8ToPath(log.folder()).filename()).c_str());
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", log.folder().c_str());
+    if (!m_StudyError.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, red);
+        ImGui::TextWrapped("Cannot start: %s", m_StudyError.c_str());
         ImGui::PopStyleColor();
     }
     ImGui::End();
