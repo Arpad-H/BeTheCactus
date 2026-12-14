@@ -374,8 +374,31 @@ Open points:
 - **Characters for the study.** The cactus, the teapot and the bunny separate the two deformers, the starfish does not.
 
 ### Step 9: logging and pilot (M)
-- The distortion metrics are in `Metrics` since step 3, used by `--eval` and `--play`; the logger reuses them. One CSV per session: frame, time, solve time, iterations, distortion, wall fits, condition, character.
-- Pilot with a few players and check the logs before the questionnaire study. This needs the live suit. Ask early whether the study needs ethics approval.
+Since 2026-12-15 there is no suit at hand. So the step has two parts: the log and the study mode, which clips and a simulated stream can test, and the pilot, which waits for the suit.
+
+**Log and study mode**
+- **Three tables instead of one.** A game played in the window leaves no record so far. `SessionLog` gives each session a folder with three tables, because rounds, walls and frames are counted differently:
+  - `rounds.csv`: one row per level played, with the clip or stream that drove it, how it ended, the walls passed, the mean fit, the distortion, the solve time, the delay and the lost frames;
+  - `walls.csv`: one row per wall, with the fit, the fill, the worst part and whether it was passed;
+  - `frames.csv`: one row per solved pose, with the time, the source's frame, the fit, the fill, the shape measures of `Metrics`, the iterations, the solve time and the delay until it was shown.
+  - Every row names its session, participant, character, deformer and level. The tables of all participants can then be put together as they are.
+- **Cost.** Measuring the shape takes 0.5 to 2 ms per frame (the playback with LBS takes no longer than that in total), so it can be done while somebody plays. To be checked: 60 fps with every character.
+- **Data about people.** The logs go to `sessions/` next to `assets/`, whatever folder the program was started in, and git ignores that folder. They hold a participant number, no names, no network addresses and no paths. Everything is on the disk after a second at the latest.
+- **When.** Off by default: a checkbox in the window, or `--log`. A study always writes its log. The game without a window can write the same tables, which gives a reference player for each character and a check of the log itself.
+- **Study mode.** A text file in `assets/studies` names the characters, the deformers and the levels. Every participant plays each character with each deformer, one level per round. The participant number alone decides the order:
+  - The rounds come in blocks of one character (or of one deformer). A balanced Latin square gives the order of the blocks.
+  - Inside the blocks, the deformer that comes first alternates, and the levels rotate.
+  - Tried for up to 5 characters, 4 deformers and 3 levels: it always comes out even. For 3 characters and 2 deformers, that is after 6 participants with one level and after 12 with two. A command prints the orders and checks this.
+- **Hidden deformer.** In a study the window shows the number of the round and the character, but not the deformer, not even to the experimenter. Between the rounds, a plain page covers the normal view. Only the log knows.
+- **Interruptions.** A round can be stopped and played again, and the log keeps both. The keys that would end everything by accident (Esc between rounds, r) do nothing during a study.
+- **Items**, one commit each:
+  1. the session log, in the window and without one;
+  2. the study file, the orders, and the command that prints them;
+  3. the study in the window;
+  4. README and results.
+- Done when: a simulated player plays a whole study and its tables are complete, the log agrees with the game without a window, the window keeps 60 fps, and the orders are even.
+
+**Pilot** (waits for the suit): a few players, and a check of their logs before the questionnaire study. Ask early whether the study needs ethics approval.
 
 ## Decisions for later
 - **Order of steps 6 and 7.** Settled on 2026-12-13: the characters first, then the game, which is designed around them. (The game first had been recommended as the larger unknown.)
