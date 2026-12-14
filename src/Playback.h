@@ -30,6 +30,7 @@ struct PlaybackOptions {
     std::string filmDir;                  // the game as it looks in the window: pictures in this folder
     int filmEvery = 2;                    // one picture for every so many frames of the clip
     int filmWidth = 1280, filmHeight = 720;
+    std::string logFolder;                // write the tables of the session log into a new folder in this one
 };
 
 // The options that concern the driver, for one whose mesh (and clip) is loaded: binding, mapping, scale and

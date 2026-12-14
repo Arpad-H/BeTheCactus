@@ -24,6 +24,7 @@
 #include "MocapDriver.h"
 #include "ModelFactory.h"
 #include "OffscreenTarget.h"
+#include "SessionLog.h"
 #include "WallGame.h"
 
 namespace {
@@ -147,6 +148,11 @@ int runGame(const PlaybackOptions& options) {
         for (std::size_t i = 0; i < level.walls.size(); ++i) csv << ",fit_" << i + 1 << ",fill_" << i + 1;
         csv << "\n";
     }
+    SessionLog log;
+    if (!options.logFolder.empty() && !log.start(options.logFolder, 0, error)) {
+        std::fprintf(stderr, "Cannot write the log: %s\n", error.c_str());
+        return 1;
+    }
     if (!options.imageDir.empty()) {
         std::error_code ignored;  // a folder that cannot be made shows up as a file that cannot be written
         std::filesystem::create_directories(utf8ToPath(options.imageDir), ignored);
@@ -223,16 +229,22 @@ int runGame(const PlaybackOptions& options) {
         double gameMs = 0.0, gameMaxMs = 0.0;
         std::vector<double> frameMs;  // with a film: solving, scoring and drawing
         int frames = 0;
+        SessionLog::Round round;
+        round.character = fileStem(meshPath);
+        round.deformer = variant;
+        round.level = fileStem(level.path);
+        log.beginRound(round);
         while (game.phase() == WallGame::Phase::Running) {
             std::vector<bool> before;
             for (const WallGame::Wall& wall : game.walls()) before.push_back(wall.scored);
             const Clock::time_point frameStart = Clock::now();
-            driver.update(step);
+            const bool newPose = driver.update(step);
             const Clock::time_point start = Clock::now();
             game.update(step);
             const double ms = milliseconds(start);
             gameMs += ms;
             gameMaxMs = std::max(gameMaxMs, ms);
+            log.update(game, driver, *model, step, newPose);
             if (film) {
                 film->draw(game, *model, driver, step);
                 frameMs.push_back(milliseconds(frameStart));
@@ -305,5 +317,6 @@ int runGame(const PlaybackOptions& options) {
     }
     printResults(results);
     if (csv.is_open()) std::printf("Wrote %s\n", options.csvPath.c_str());
+    if (log.on()) std::printf("%s %s\n", log.failed() ? "The log is incomplete:" : "Wrote the log", log.folder().c_str());
     return 0;
 }

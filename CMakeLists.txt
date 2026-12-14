@@ -56,6 +56,7 @@ set(ARAP_SOURCES
     src/Pose.cpp
     src/RGBImage.cpp
     src/SRARAPDeformer.cpp
+    src/SessionLog.cpp
     src/Silhouette.cpp
     src/StbImage.cpp
     src/Texture.cpp
@@ -110,6 +111,7 @@ set(ARAP_HEADERS
     src/RGBImage.h
     src/Ray.h
     src/SRARAPDeformer.h
+    src/SessionLog.h
     src/SharedEnums.h
     src/Silhouette.h
     src/Texture.h

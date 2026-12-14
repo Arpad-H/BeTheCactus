@@ -311,6 +311,13 @@ void UIManager::showGameWindow() {
         ImGui::BeginDisabled(!file || !file->error.empty());
         if (ImGui::Button("Play##game", ImVec2(80, 0))) playLevel(std::string(file->path));
         ImGui::EndDisabled();
+        ImGui::SameLine();
+        bool logging = application->logging();
+        if (ImGui::Checkbox("Write a log", &logging)) application->setLogging(logging);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Every level played from now on is written into tables (.csv): the rounds, the walls\n"
+                              "and every pose. They go into a new folder in\n%s",
+                              application->logFolder().c_str());
     } else {
         selectLevel(game.level().path);  // it may have been started from the command line
         ImGui::TextWrapped("%s", game.level().name.c_str());
@@ -353,6 +360,12 @@ void UIManager::showGameWindow() {
             ImGui::EndTable();
         }
         ImGui::Text("Passed %d of %d, average fit %.1f %%", game.passedCount(), rows, 100.0f * game.averageFit());
+    }
+    const SessionLog &log = application->log();
+    if (log.on()) {
+        if (log.failed()) ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "The log cannot be written");
+        else ImGui::TextDisabled("Log: %s", pathToUtf8(utf8ToPath(log.folder()).filename()).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", log.folder().c_str());
     }
     if (!m_GameError.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));

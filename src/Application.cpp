@@ -210,12 +210,13 @@ void Application::update(float deltaTime) {
 
     // Variants that run few iterations per frame keep refining for a while after a drag ends
     if (!Models.empty() && !m_Mocap.active()) Models.front()->settleStep();
-    m_Mocap.update(deltaTime);  // advances the clip or takes the live stream's frame; solves while it drives the mesh
+    const bool newPose = m_Mocap.update(deltaTime);  // advances the clip or takes the live stream's frame; solves while it drives the mesh
     // mocopi's skeleton just arrived: the stream drives the mesh, as a loaded clip does (unless painting)
     if (m_Mocap.live() && !m_WasLive && !m_Mocap.active() && m_Mocap.ready() && m_BindingTool == BindingTool::None)
         setMocapActive(true);
     m_WasLive = m_Mocap.live();
     m_Game.update(deltaTime);  // after the driver: it looks at the pose that is shown
+    if (m_Log.on() && !Models.empty()) m_Log.update(m_Game, m_Mocap, *Models.front(), deltaTime, newPose);
 
     Cam.update(isRightDragging);
     lastLeftState = currentLeftState;
@@ -391,6 +392,7 @@ void Application::draw() {
 
 void Application::end() {
     stopGame();
+    m_Log.stop();
     m_GameScene.reset();
     for (ModelList::iterator it = Models.begin(); it != Models.end(); ++it)
         delete *it;
@@ -474,14 +476,30 @@ bool Application::startGame(const std::string& levelPath, std::string& error) {
         error = "there is no character";
         return false;
     }
+    stopGame();  // a level that is on ends here, so that the log has its row
+    if (m_Logging && !m_Log.on() && !m_Log.start(m_LogFolder, 0, error)) return false;
     if (!m_Game.start(level, m_Mocap, *Models.front(), variantName(), error)) return false;
     if (!m_Mocap.active()) setMocapActive(true);
     m_BindingTool = BindingTool::None;
     if (!m_GameScene) m_GameScene = std::make_unique<GameScene>();
+    SessionLog::Round round;
+    round.character = fileStem(objectPath);
+    round.deformer = variantName();
+    round.level = fileStem(level.path);
+    m_Log.beginRound(round);
     return true;
 }
 
-void Application::stopGame() { m_Game.stop(); }
+void Application::stopGame() {
+    m_Log.endRound(m_Game, m_Mocap);
+    m_Game.stop();
+}
+
+void Application::setLogging(bool on) {
+    if (m_Game.phase() != WallGame::Phase::Off) return;
+    m_Logging = on;
+    m_Log.stop();  // the next level starts a new session
+}
 
 bool Application::startMocap(const std::string& clipPath, std::string& error) {
     if (!m_Mocap.loadClip(clipPath, error)) return false;

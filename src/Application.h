@@ -18,6 +18,7 @@
 #include "TransformGizmo.h"
 #include "DeformableModel.h"
 #include "MocapDriver.h"
+#include "SessionLog.h"
 #include "WallGame.h"
 
 #include "UIManager.h"
@@ -90,6 +91,14 @@ public:
     bool showMisfit = true;  // what is outside the next hole turns red
     bool showPlayer = true;  // the player's skeleton in a corner
 
+    // The games' log. Each time it is turned on, the next level starts a new session in the log folder. If
+    // that cannot be written, the level does not start. It cannot change while a level is on.
+    void setLogging(bool on);
+    bool logging() const { return m_Logging; }
+    void setLogFolder(const std::string& folder) { m_LogFolder = folder; }
+    const std::string& logFolder() const { return m_LogFolder; }
+    const SessionLog& log() const { return m_Log; }
+
     // Painting the binding: while a tool is on, every box selection edits the binding instead of the
     // gizmo's sets, and motion capture is off. A right click in the scene turns the tool off.
     void setBindingTool(BindingTool tool);
@@ -137,6 +146,9 @@ private:
     bool m_WasLive = false;  // the live stream was the motion source in the previous frame
     WallGame m_Game;
     std::unique_ptr<GameScene> m_GameScene;  // made when the first level starts
+    SessionLog m_Log;
+    bool m_Logging = false;
+    std::string m_LogFolder = SessionLog::defaultFolder();
     BindingTool m_BindingTool = BindingTool::None;
     int m_PaintGroup = 0;
 

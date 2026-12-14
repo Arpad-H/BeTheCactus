@@ -81,6 +81,7 @@ bool MocapDriver::loadClip(const std::string& utf8Path, std::string& error) {
     m_ClipPath = utf8Path;
     if (m_LiveReady) return true;  // the stream stays the source; the clip drives once it stops
     m_Clip->referencePose(m_ReferencePose);
+    m_ReferenceFrame = -1;
     sourceChanged();
     return true;
 }
@@ -88,6 +89,10 @@ bool MocapDriver::loadClip(const std::string& utf8Path, std::string& error) {
 const Skeleton* MocapDriver::source() const {
     if (m_LiveReady) return &m_LiveSkeleton.skeleton;
     return hasClip() ? &m_Clip->skeleton() : nullptr;
+}
+
+long long MocapDriver::sourceFrame() const {
+    return m_LiveReady ? static_cast<long long>(m_LiveFrame.frame) : static_cast<long long>(m_Player.frame());
 }
 
 void MocapDriver::sourceChanged() {
@@ -118,6 +123,8 @@ void MocapDriver::stopLive() {
     m_LiveFrame = mocopi::Packet();
     m_LivePose = Pose();
     m_ReferencePose = Pose();  // prepare() takes the clip's first frame
+    m_ReferenceFrame = -1;
+    m_LastShown = ShownFrame();
     sourceChanged();
 }
 
@@ -133,6 +140,7 @@ bool MocapDriver::pollLive() {
             m_Player.pause();
             m_LivePose = m_LiveSkeleton.rest;
             m_ReferencePose = m_LiveSkeleton.rest;
+            m_ReferenceFrame = -1;
             sourceChanged();
         }
     }
@@ -153,6 +161,8 @@ void MocapDriver::framePresented() {
     sample.solvedMs = std::chrono::duration<float, std::milli>(m_LiveSolved - m_LiveArrival).count();
     sample.shownMs = std::chrono::duration<float, std::milli>(now - m_LiveArrival).count();
     m_Latency.push_back(sample);
+    m_LastShown.frame = m_LiveFrame.frame;
+    m_LastShown.delayMs = sample.shownMs;
     while (now - m_Latency.front().shown > kLatencyWindow) m_Latency.pop_front();
     if (m_LiveLog.is_open()) {
         const DeformableModel::SolveStats& solve = m_Model->lastSolveStats();
@@ -289,8 +299,10 @@ bool MocapDriver::follow(const MocapDriver& other) {
     m_BindingEdited = other.m_BindingEdited;
     m_BindingOrigin = other.m_BindingOrigin;
     m_SavedBindingProblem.clear();
-    if (hasClip() && m_ClipPath == other.m_ClipPath && !other.m_LiveReady && !other.m_ReferencePose.empty())
+    if (hasClip() && m_ClipPath == other.m_ClipPath && !other.m_LiveReady && !other.m_ReferencePose.empty()) {
         m_ReferencePose = other.m_ReferencePose;
+        m_ReferenceFrame = other.m_ReferenceFrame;
+    }
     prepare();
     if (m_Active) applyConstraints();
     return true;
@@ -453,6 +465,7 @@ void MocapDriver::calibrate() {
     const Pose& shown = m_LiveReady ? m_LivePose : m_Player.pose();
     if (!hasSource() || shown.empty()) return;
     m_ReferencePose = shown;
+    m_ReferenceFrame = sourceFrame();
     prepare();
     m_NeedsSolve = true;
 }
@@ -710,6 +723,7 @@ void MocapDriver::prepare() {
     if (static_cast<int>(m_ReferencePose.positions.size()) != skeleton.size()) {
         if (m_LiveReady) m_ReferencePose = m_LiveSkeleton.rest;
         else m_Clip->referencePose(m_ReferencePose);
+        m_ReferenceFrame = -1;
     }
     Eigen::Matrix3f referenceHeading = Eigen::Matrix3f::Identity();
     toBodyFrame(m_ReferencePose, referenceHeading, m_RefPositions, m_RefRotations);

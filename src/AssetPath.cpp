@@ -101,6 +101,8 @@ std::string pathToUtf8(const std::filesystem::path& path) {
     return std::string(utf8.begin(), utf8.end());
 }
 
+std::string fileStem(const std::string& utf8Path) { return pathToUtf8(utf8ToPath(utf8Path).stem()); }
+
 std::vector<std::string> utf8Arguments(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
 #if defined(_WIN32)

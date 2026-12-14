@@ -28,6 +28,9 @@ imgui.ini
 # Motion clips and recorded sessions stay local (Sony's Sample.BVH has no license to pass it on)
 assets/mocap/
 
+# The session logs are data about people
+/sessions/
+
 # vcpkg's own .gitignore covers its build outputs (buildtrees/, downloads/, packages/, ...)
 
 # OS junk

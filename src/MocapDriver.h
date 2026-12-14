@@ -69,6 +69,12 @@ public:
         float solvedMean = 0.0f, solvedMax = 0.0f, shownMean = 0.0f, shownMax = 0.0f;
     };
     LiveLatency liveLatency() const;
+    // The newest frame that was shown: its number and the time from its arrival until then.
+    struct ShownFrame {
+        unsigned int frame = 0;
+        float delayMs = 0.0f;
+    };
+    const ShownFrame& lastShown() const { return m_LastShown; }
     // Writes the stream to <base>.mcap (see MocopiReceiver) and one line per shown frame to <base>.csv.
     bool startLiveRecording(const std::string& utf8Base, std::string& error);
     void stopLiveRecording();
@@ -101,6 +107,8 @@ public:
     void setScale(float multiplier);
     void setLbsWeights(BlendWeights weights);
     void calibrate();  // the pose shown now becomes the reference pose
+    // The frame calibrate() took the reference pose from; -1: the source's own (see loadClip and startLive).
+    long long referenceFrame() const { return m_ReferenceFrame; }
 
     // ---- binding edits (the painting tools); vertex ids are render ids, as the box selection gives them
     // The joints to choose from: the motion source's, or mocopi's while there is none.
@@ -139,6 +147,7 @@ public:
 
     // ---- state for the GUI and the playback report
     bool hasSource() const { return source() != nullptr; }  // the live stream or a clip
+    long long sourceFrame() const;  // the number of the pose's frame, in the stream or in the clip
     bool ready() const { return m_Ready; }  // model, motion source and at least one driven group
     float autoScale() const { return m_AutoScale; }
     float motionScale() const { return m_AutoScale * m_Binding.scale; }
@@ -208,6 +217,7 @@ private:
         float solvedMs = 0.0f, shownMs = 0.0f;
     };
     std::deque<LatencySample> m_Latency;
+    ShownFrame m_LastShown;
     std::ofstream m_LiveLog;
     Clock::time_point m_LiveLogStart{}, m_LiveLogFlushed{};
 
@@ -246,6 +256,7 @@ private:
 
     // reference pose: as delivered, and in the body frame
     Pose m_ReferencePose;
+    long long m_ReferenceFrame = -1;
     std::vector<Eigen::Vector3f> m_RefPositions;
     std::vector<Eigen::Matrix3f> m_RefRotations;
 

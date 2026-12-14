@@ -304,6 +304,8 @@ int main(int argc, char** argv) {
                 std::cerr << "--holes must be eigen, sr, ae, arap or lbs" << std::endl;
                 return 1;
             }
+        } else if (arg == "--log" && i + 1 < argc) {
+            playOptions.logFolder = args[++i];
         } else if (arg == "--wall-images" && i + 1 < argc) {
             playOptions.imageDir = args[++i];
         } else if (arg == "--film" && i + 1 < argc) {
@@ -444,6 +446,10 @@ int main(int argc, char** argv) {
             std::cerr << "Cannot listen for mocopi: " << error << std::endl;
         else if (live && !liveRecording.empty() && !mocap.startLiveRecording(liveRecording, error))
             std::cerr << "Cannot record to " << liveRecording << ": " << error << std::endl;
+        if (!playOptions.logFolder.empty()) {
+            App.setLogFolder(playOptions.logFolder);
+            App.setLogging(true);
+        }
         if (!playOptions.level.empty() && !App.startGame(resolveLevelPath(playOptions.level), error))
             std::cerr << "Cannot play the level " << playOptions.level << ": " << error << std::endl;
     }
