@@ -23,6 +23,10 @@ std::unique_ptr<DeformableModel> CreateModel(const std::string& type, const char
     return std::make_unique<ARAPModel>(path, false, Vector(1, 1, 1));
 }
 
+bool IsModelType(const std::string& type) {
+    return type == "arap" || type == "eigen" || type == "ae" || type == "sr" || type == "lbs";
+}
+
 namespace {
 
 // Silences std::cout while it exists.

@@ -59,6 +59,7 @@ set(ARAP_SOURCES
     src/SessionLog.cpp
     src/Silhouette.cpp
     src/StbImage.cpp
+    src/Study.cpp
     src/Texture.cpp
     src/TransformGizmo.cpp
     src/UIManager.cpp
@@ -114,6 +115,7 @@ set(ARAP_HEADERS
     src/SessionLog.h
     src/SharedEnums.h
     src/Silhouette.h
+    src/Study.h
     src/Texture.h
     src/TransformGizmo.h
     src/UIManager.h

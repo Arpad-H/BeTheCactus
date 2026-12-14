@@ -1,0 +1,14 @@
+# Everyone plays every character with ARAP and with LBS, one level per round. The participant's number
+# decides the order; "ARAP-Visualizer --study-orders arap-lbs" prints it.
+version 1
+name ARAP and LBS
+
+character cactus.obj
+character characters/teapot.obj
+character characters/bunny.obj
+deformer eigen
+deformer lbs
+level contort
+
+blocks characters                  # both rounds with one character follow each other
+practice characters/starfish.obj   # its shape hardly differs between ARAP and LBS

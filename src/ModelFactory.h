@@ -10,6 +10,9 @@
 // fall back to "arap" with a message. Throws if the mesh cannot be loaded.
 std::unique_ptr<DeformableModel> CreateModel(const std::string& type, const char* path);
 
+// Whether CreateModel() knows this name.
+bool IsModelType(const std::string& type);
+
 // The same without the constructors' console output (benchmark and playback reports).
 std::unique_ptr<DeformableModel> CreateModelQuietly(const std::string& type, const std::string& path);
 

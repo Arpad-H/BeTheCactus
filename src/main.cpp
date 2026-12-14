@@ -14,6 +14,7 @@
 #include "ModelFactory.h"
 #include "MocopiTools.h"
 #include "Playback.h"
+#include "Study.h"
 #include "UIManager.h"
 #include "WallLevel.h"
 #include "Shaders/PhongShader.h"
@@ -236,10 +237,6 @@ void runEvaluation(const std::string& modelType, const EvalOptions& opts) {
     std::cout << "========================================\n" << std::endl;
 }
 
-static bool isVariant(const std::string& name) {
-    return name == "sr" || name == "arap" || name == "eigen" || name == "ae" || name == "lbs";
-}
-
 int main(int argc, char** argv) {
     std::string selectedType = "arap";
     std::vector<std::string> variants;  // those named on the command line
@@ -256,6 +253,8 @@ int main(int argc, char** argv) {
     std::string liveRecording;          // --record: with --live, record the session to <base>.mcap and <base>.csv
     std::string mocopiCheck;
     MocopiRecordOptions recordOptions;  // also --live's port and address
+    std::string studyOrders;            // --study-orders: print who plays what in which order
+    int participants = 0;
     const std::vector<std::string> args = utf8Arguments(argc, argv);
     for (int i = 1; i < argc; ++i) {
         const std::string& arg = args[i];
@@ -300,12 +299,16 @@ int main(int argc, char** argv) {
             playOptions.level = args[++i];
         } else if (arg == "--holes" && i + 1 < argc) {
             playOptions.holes = args[++i];
-            if (!isVariant(playOptions.holes)) {
+            if (!IsModelType(playOptions.holes)) {
                 std::cerr << "--holes must be eigen, sr, ae, arap or lbs" << std::endl;
                 return 1;
             }
         } else if (arg == "--log" && i + 1 < argc) {
             playOptions.logFolder = args[++i];
+        } else if (arg == "--study-orders" && i + 1 < argc) {
+            studyOrders = args[++i];
+        } else if (arg == "--participants" && i + 1 < argc) {
+            participants = std::clamp(std::atoi(args[++i].c_str()), 0, 10000);
         } else if (arg == "--wall-images" && i + 1 < argc) {
             playOptions.imageDir = args[++i];
         } else if (arg == "--film" && i + 1 < argc) {
@@ -356,7 +359,7 @@ int main(int argc, char** argv) {
             playOptions.iterations = evalOptions.iterations;
         } else if (arg == "--repeats" && i + 1 < argc) {
             evalOptions.repeats = std::max(1, std::atoi(args[++i].c_str()));
-        } else if (isVariant(arg)) {
+        } else if (IsModelType(arg)) {
             if (std::find(variants.begin(), variants.end(), arg) == variants.end()) variants.push_back(arg);
         } else {
             std::cerr << "Ignoring unknown argument: " << arg << std::endl;
@@ -380,9 +383,10 @@ int main(int argc, char** argv) {
         if (benchOptions.meshes.size() > 1) std::cerr << "The window opens one mesh: " << windowMesh << std::endl;
     }
 
-    // the mocopi tools need no window
+    // the mocopi tools and the study's orders need no window
     if (!recordOptions.path.empty()) return runMocopiRecord(recordOptions);
     if (!mocopiCheck.empty()) return runMocopiCheck(mocopiCheck, guiClip);
+    if (!studyOrders.empty()) return printStudyOrders(studyOrders, participants);
 
     // create window
     if (!glfwInit()) {
