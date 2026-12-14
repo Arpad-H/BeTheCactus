@@ -293,6 +293,8 @@ While a level is on:
 - The player's skeleton is in the corner at the bottom left.
 - The "Wall game" window lists the results. It also switches the outline, the red parts and the skeleton on and off, for example to make it harder. **Stop** or Esc ends the level.
 
+With **Write a log**, every level you play is written into tables (see [Session log](#session-log)). To let several people play the same characters in a balanced order, see [Studies](#studies).
+
 The editing windows are hidden during a level. If the live stream starts while a clip drives a level, the player takes over and the remaining walls keep their times.
 
 ### How a wall is scored
@@ -340,6 +342,81 @@ To choose frames, `--csv` (below) shows how well every pose of a clip fits every
 - `--wall-images folder` writes a picture of each wall at its arrival (`eigen_wall01.png`, ...): the wall dark, the hole light, the pose it was made from white, and the character green inside the hole and red outside.
 - `--film folder` draws the level as the window shows it, with the first deformer named, into numbered pictures (`frame_00001.png`, ...), for figures and videos, and prints how long a frame takes to solve, score and draw. `--film-every N` saves every N-th frame (default 2, which gives 25 pictures per second for a 50 fps clip), and `--film-size 1920x1080` sets the size (default 1280x720).
 
+### Session log
+
+The program can keep a record of every level that is played: how each wall went, how much the mesh was distorted, and how long the solver and the display took. Tick **Write a log** in the "Wall game" window before you press Play, or start the program with `--log folder`. Without a window, add `--log folder` to `--play` and `--game`.
+
+A session begins with the first level you play and lasts until you close the program or untick **Write a log**; a study is a session of its own. Each session gets a folder named after the time it began, in `sessions/` next to `assets/`, or in the folder given with `--log`. It holds three tables.
+
+`rounds.csv` has one row for each level played:
+
+| Columns | Meaning |
+|---|---|
+| `study` | the study file's name; empty outside of a study |
+| `source`, `binding` | the clip's name, or `live`; where the binding came from |
+| `calibrated_at` | the frame of the clip or stream whose pose is the reference pose; empty if that is the T-pose that came with it |
+| `started`, `seconds`, `ended` | the local time, the duration, and `finished` or `stopped` (before the last wall) |
+| `walls`, `reached`, `passed` | the level's walls, those that reached the character, and those it passed |
+| `mean_fit_pct`, `mean_fill_pct` | the averages over the walls that reached the character |
+| `needs_fit_pct`, `needs_fill_pct` | what the level asks for |
+| `poses` | how many poses were solved; the next columns are about all of them |
+| `volume_low_pct`, `volume_high_pct`, `isometric_mean`, `isometric_max`, `conformal_mean_deg`, `conformal_max_deg` | the shape compared with the rest pose, as in the [headless playback](#headless-playback) |
+| `crossing_poses_pct`, `most_crossings` | in how many poses the surface passes through itself, and how many pairs of triangles do at most |
+| `solve_mean_ms`, `solve_max_ms` | the solver's time for a pose |
+| `delay_mean_ms`, `delay_max_ms`, `received`, `lost` | only live: the time from a frame's arrival until its image went to the display; the stream's frames in that time (mocopi sends 50 per second) and those lost on the way |
+| `display_fps`, `display_longest_ms` | the images per second, and the longest time between two images; empty without a window |
+
+`walls.csv` has one row for each wall that reached the character:
+
+| Columns | Meaning |
+|---|---|
+| `wall`, `hole_frame`, `margin_pct`, `approach_s` | its number, and its settings in the level file |
+| `arrival_s` | when it reached the character, in seconds of the level |
+| `fit_pct`, `worst_part`, `fill_pct`, `emptiest_part`, `passed` | its score, and the parts that decided it (empty at 100 %): the joint that drives the part, or `body` |
+
+`frames.csv` has one row for each solved pose: `time_s,source_frame,next_wall,fit_pct,fill_pct,volume_pct,isometric,conformal_deg,self_intersections,iterations,solve_ms,delay_ms`. The fit and the fill are those of the next wall if it arrived now.
+
+All rows begin with the same columns: `session,participant,round,kind,study_round,character,deformer,level`. The `kind` is `study`, `practice`, or `free` for a level outside of a study. So the tables of all sessions can be put together as they are, for example in PowerShell, where `-Unique` keeps the line with the column names only once:
+
+```powershell
+Get-Content sessions\*\rounds.csv | Select-Object -Unique | Set-Content all-rounds.csv
+```
+
+The tables are data about people. They hold a participant's number, but no names, no network addresses and no folders, and git ignores `sessions/`. The motion itself is not in them. To keep it as well, press **Record** in the Live section of the "Motion capture" window before you begin, or start with `--record`. The `source_frame` in the log is the stream's own frame number, which the recording's table also has.
+
+### Studies
+
+In a study, everyone plays the same characters with the same deformers, one level per round, and the participant's number decides the order. `assets/studies/arap-lbs.txt` is a first suggestion: the cactus, the teapot and the bunny, each with ARAP and with LBS, after a practice round with the starfish.
+
+1. Start the live stream (see [Live mocopi](#live-mocopi)), or load a clip to try it out.
+2. Under Study in the "Wall game" window, choose the study, enter the participant's number and press **Begin**. Or start the program with the study: `ARAP-Visualizer --live --study arap-lbs --participant 1`.
+3. From now on the window shows only the game, and a plain page between the rounds. The small window at the top right is for you: **Calibrate** if you need it, then **Start** the round.
+4. When the last wall is through, the results stay until you press **Continue** or Esc. Then the next round is ready.
+5. After the last round, **End study** brings the normal window back.
+
+- The window never says which deformer is on, so neither the participant nor you are influenced by it. The log has it.
+- **Stop** or Esc ends a round early. It then comes next again, and the log keeps both rows. Click on a round in the list to play another one, for example to skip the practice round or to repeat a round. If the program had to be started again in the middle, enter the same number and click on the round to go on with.
+- A study always writes its log, in a folder whose name ends with the participant's number, such as `2026-12-15_14-30-00_p07`.
+- Esc between the rounds and R do nothing during a study, so that nobody ends it by accident.
+
+A study is a text file in `assets/studies/`; `#` starts a comment. One `character`, one `deformer` and one `level` are required.
+
+```
+version 1
+name My study                     # shown in the list
+character cactus.obj              # a mesh, as on the command line; one line for each
+character characters/teapot.obj
+deformer eigen                    # eigen, sr, ae, arap or lbs; one line for each
+deformer lbs
+level contort                     # a file in assets/levels/; one line for each, they take turns
+iterations 10                     # for each pose (ARAP)
+blocks characters                 # the rounds with one character follow each other; or: deformers
+practice characters/starfish.obj  # a round before the others, which does not count
+practice_level contort            # its level; without this line, the first one
+```
+
+`ARAP-Visualizer --study-orders arap-lbs` prints who plays what in which order, and after how many participants the order is even: then every character and every deformer was equally often at each place and right after each other one. With 3 characters, 2 deformers and 1 level, that takes 6 participants, so plan for 6, 12 or 18. `--participants N` prints the orders of the first N.
+
 ## Comparing ARAP with LBS
 
 Both deformers get the same input: the same binding and the same motion, and so the same targets for the driven vertices. The driven and the locked vertices are at the same places with both. Only the vertices in between differ.
@@ -350,6 +427,8 @@ In the window, choose **LBS** in the Deformer list, also while a clip plays. Wit
 ARAP-Visualizer --play path/to/Sample.BVH characters/teapot.obj eigen lbs
 ARAP-Visualizer --play path/to/Sample.BVH characters/teapot.obj eigen lbs --game demo
 ```
+
+To compare them with players, see [Studies](#studies).
 
 LBS computes its weights again whenever the groups or the locked vertices change. There are two kinds, and a character's binding file says which one it uses (`lbs_weights`):
 

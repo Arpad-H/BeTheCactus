@@ -398,6 +398,21 @@ Since 2026-12-15 there is no suit at hand. So the step has two parts: the log an
   4. README and results.
 - Done when: a simulated player plays a whole study and its tables are complete, the log agrees with the game without a window, the window keeps 60 fps, and the orders are even.
 
+Log and study mode done on 2026-12-15 (branch `mocap/9-session-log`), `--eval` and the playback of every character unchanged; only the 60 fps are not checked yet:
+- **Code.** `SessionLog` writes the three tables, `Study` reads the study file and gives each participant an order, and `Application` goes through the rounds. A study file can also set the iterations per pose, the practice round and its level. The README describes the tables and the file.
+- **Log checked without a window**: the four characters with `demo` and `contort`, with ARAP and LBS. All 43 440 rows of `frames.csv` agree with the table that `--csv` writes, and the averages in `rounds.csv` agree with the rows they come from.
+- **A whole study in the window**: a stream sent on the same computer, whose player takes each pose of `contort` in time, played participant 2's study.
+  - The rounds came in the printed order. The practice round was stopped and skipped, round 4 was stopped and played again, and the log has all 8 rows.
+  - 47 of the 48 walls were passed, always with 100 % fit. The bunny missed one with ARAP, because the holes took longer to make on the busy computer and the level began 2.3 s late for this player, who does not react to the walls. For every wall that can be compared (all but one), the score is exactly the one that the game without a window gives for the same pose.
+- **Interruptions checked**: calibrating between the rounds (the log names the frame), a stream that stops for 10 s in the middle of a level and comes back, **Start again**, closing the window during a level (its row is still written), and Esc and R at the wrong time. Wrong study files, a missing number, a log folder that cannot be made and a binding with unsaved changes each give a message.
+- **Orders checked** with a separate script: 120 studies with 1 to 5 characters, 1 to 4 deformers and 1 to 3 levels, in blocks of characters and of deformers. All come out even after the number of participants that the program prints.
+- **Cost.** The log takes 1.1 (cactus) to 3.5 ms (bunny) per image (median), measured while other programs kept the computer busy.
+
+Open points:
+- **60 fps with the log** for every character: to be measured on a quiet computer.
+- **The study file is a suggestion.** The practice round uses the starfish, because ARAP and LBS look almost the same on it, so it gives nothing away. `contort` is still the only level for a player. So everyone takes the same 8 poses in every round and gets better at them. The orders spread this evenly over the characters and the deformers, but a second level of the same difficulty and one for practice would be better.
+- **The motion is not in the log.** With **Record** the stream can be kept as well: the log says which of its frames belong to which round, and the same motion can be played with the other deformer later. But it is personal data, so the application for ethics approval has to mention it.
+
 **Pilot** (waits for the suit): a few players, and a check of their logs before the questionnaire study. Ask early whether the study needs ethics approval.
 
 ## Decisions for later
